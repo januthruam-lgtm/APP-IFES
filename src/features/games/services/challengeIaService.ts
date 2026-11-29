@@ -103,7 +103,7 @@ export async function fetchAcademicMemoryPairs(params: {
   const context = getAcademicContextForSubject(subject);
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 18000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
@@ -182,7 +182,7 @@ export async function fetchAcademicWordMasterTerms(params: {
   const excludes = loadExcludedItems("wordmaster", userId);
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 18000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
@@ -259,7 +259,7 @@ export async function fetchAcademicMathProblems(params: {
   const excludes = loadExcludedItems("math", userId);
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 18000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
@@ -332,7 +332,7 @@ export async function fetchAcademicBrainChallenges(params: {
   const { userId, subject, topic = "", difficulty = "Médio", count = 4 } = params;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 18000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",

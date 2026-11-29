@@ -28,6 +28,7 @@ import {
   Edit2,
   Plus,
   X,
+  Gamepad2,
 } from "lucide-react";
 import {
   UserProfile,
@@ -90,6 +91,7 @@ export interface EstudarTabProps {
   onNavigateToTab?: (tab: string, subView?: string) => void;
   onUpdateIfesAccount?: (account: any) => void;
   onUpdateCourses?: (courses: IfesCourse[]) => void;
+  onPracticeCourse?: (courseName: string, topic?: string) => void;
 }
 
 export const EstudarTab: React.FC<EstudarTabProps> = ({
@@ -109,6 +111,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
   onNavigateToTab,
   onUpdateIfesAccount,
   onUpdateCourses,
+  onPracticeCourse,
 }) => {
   const { t } = useTranslation();
 
@@ -582,7 +585,18 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 self-start">
+                      <div className="flex items-center gap-2 self-start flex-wrap">
+                        {onPracticeCourse && (
+                          <button
+                            type="button"
+                            onClick={() => onPracticeCourse(currentCourse.title)}
+                            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                            title={`Praticar minigames educativos sobre ${currentCourse.title}`}
+                          >
+                            <Gamepad2 className="w-3.5 h-3.5 text-amber-300" />
+                            <span>Praticar nos Jogos</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleOpenEditCourse(currentCourse)}
@@ -1003,6 +1017,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                   onUpdateIfesAccount={onUpdateIfesAccount || (() => {})}
                   onRewardXp={onRewardXp}
                   onOpenAvaConnect={onOpenAvaConnect || (() => {})}
+                  onPracticeCourse={onPracticeCourse}
                 />
               )}
             </div>

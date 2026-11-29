@@ -27,6 +27,7 @@ import {
   ExternalLink,
   Archive,
   Undo2,
+  Gamepad2,
 } from "lucide-react";
 import { useAccessibility } from "../../lib/accessibility";
 import { UserProfile, IfesCourse, IfesAssignment, IfesAccountInfo } from "../../types";
@@ -61,7 +62,7 @@ import { SubmitAssignmentModal } from "../ava/SubmitAssignmentModal";
 import { IfesProfileCoursesManager } from "../IfesProfileCoursesManager";
 import { AvaForumsView } from "../ava/AvaForumsView";
 
-interface IfesAvaTabProps {
+export interface IfesAvaTabProps {
   user: UserProfile;
   courses?: IfesCourse[];
   onUpdateCourses?: (courses: IfesCourse[]) => void;
@@ -71,6 +72,7 @@ interface IfesAvaTabProps {
   onRewardXp?: (xp: number) => void;
   onEnterCourse?: (course: IfesCourse) => void;
   onOpenAvaConnect?: () => void;
+  onPracticeCourse?: (courseName: string, topic?: string) => void;
 }
 
 export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
@@ -82,6 +84,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   onUpdateIfesAccount,
   onRewardXp,
   onOpenAvaConnect,
+  onPracticeCourse,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<"courses" | "grades" | "forums" | "calendar" | "messages">("courses");
   const [courses, setCourses] = useState<IfesCourse[]>(() => {
@@ -303,6 +306,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
           onBack={() => setSelectedCourse(null)}
           onRewardXp={onRewardXp || (() => {})}
           onRewardCoins={() => {}}
+          onPracticeCourse={onPracticeCourse}
         />
       </div>
     );
@@ -697,14 +701,28 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
                                     <span>Excluir</span>
                                   </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedCourse(course)}
-                                    className="px-5 py-2.5 rounded-xl bg-[var(--app-primary)] hover:opacity-90 text-white text-xs font-bold flex items-center gap-2 shadow-xs transition cursor-pointer min-h-[48px]"
-                                  >
-                                    <span>{t("ava.acessar_sala")}</span>
-                                    <ChevronRight className="w-4 h-4" />
-                                  </button>
+                                  <div className="flex items-center gap-2">
+                                    {onPracticeCourse && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onPracticeCourse(course.name)}
+                                        className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-xs transition cursor-pointer min-h-[44px] active:scale-95"
+                                        title={`Praticar minigames educativos sobre ${course.name}`}
+                                      >
+                                        <Gamepad2 className="w-4 h-4 text-amber-300" />
+                                        <span>Praticar nos Jogos</span>
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedCourse(course)}
+                                      className="px-5 py-2.5 rounded-xl bg-[var(--app-primary)] hover:opacity-90 text-white text-xs font-bold flex items-center gap-2 shadow-xs transition cursor-pointer min-h-[48px]"
+                                    >
+                                      <span>{t("ava.acessar_sala")}</span>
+                                      <ChevronRight className="w-4 h-4" />
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             </motion.div>

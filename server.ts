@@ -280,6 +280,46 @@ async function startServer() {
     res.json({ status: "ok", appName: "Brain Studio", aiAvailable: !!process.env.GEMINI_API_KEY });
   });
 
+  // AI Performance & Latency Monitor Store
+  interface AiLatencyMetric {
+    endpoint: string;
+    model: string;
+    durationMs: number;
+    success: boolean;
+    timestamp: string;
+  }
+  const aiLatencyHistory: AiLatencyMetric[] = [];
+
+  function recordAiMetric(endpoint: string, model: string, durationMs: number, success: boolean) {
+    aiLatencyHistory.push({
+      endpoint,
+      model,
+      durationMs,
+      success,
+      timestamp: new Date().toISOString(),
+    });
+    if (aiLatencyHistory.length > 200) {
+      aiLatencyHistory.shift();
+    }
+  }
+
+  // Endpoint de Métricas de Velocidade da IA (Seção 7 - Otimização Obrigatória da Velocidade)
+  app.get("/api/ai/metrics", (req, res) => {
+    const totalRequests = aiLatencyHistory.length;
+    const successfulRequests = aiLatencyHistory.filter((m) => m.success);
+    const avgDurationMs = totalRequests > 0
+      ? Math.round(aiLatencyHistory.reduce((acc, m) => acc + m.durationMs, 0) / totalRequests)
+      : 0;
+
+    res.json({
+      totalRequests,
+      successRate: totalRequests > 0 ? `${Math.round((successfulRequests.length / totalRequests) * 100)}%` : "100%",
+      avgDurationMs: `${avgDurationMs}ms`,
+      fastestModel: "gemini-2.5-flash",
+      recentMetrics: aiLatencyHistory.slice(-20),
+    });
+  });
+
   // Auth Login Confirmation Dispatch and Audit
   app.post("/api/auth/send-confirmation-notice", (req, res) => {
     try {
@@ -528,7 +568,7 @@ CRITICAL REQUIREMENTS:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -674,7 +714,7 @@ REGRAS OBRIGATÓRIAS:
       parts.push({ text: prompt });
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
+        model: "gemini-2.5-flash",
         contents: parts,
         config: {
           responseMimeType: "application/json",
@@ -952,18 +992,18 @@ Retorne ESTRITAMENTE JSON:
   ]
 }`;
 
-          // Timeout de 12000ms para permitir geração completa de alta qualidade pelo Gemini
+          const quizStart = Date.now();
           const aiPromise = ai.models.generateContent({
-            model: "gemini-flash-latest",
+            model: "gemini-2.5-flash",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
-              temperature: 0.5,
+              temperature: 0.4,
             },
           });
 
           const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("AI_TIMEOUT")), 12000)
+            setTimeout(() => reject(new Error("AI_TIMEOUT")), 3500)
           );
 
           const response: any = await Promise.race([aiPromise, timeoutPromise]);
@@ -1076,17 +1116,18 @@ Gere exatamente ${safeCount} desafios de raciocínio dedutivo ou sequências ló
 Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": "Regra Lógica", "instruction": "Instrução", "question": "Pergunta", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "explanation": "Dedução" }] }`;
           }
 
+          const challengeStart = Date.now();
           const aiPromise = ai.models.generateContent({
-            model: "gemini-flash-latest",
+            model: "gemini-2.5-flash",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
-              temperature: 0.6,
+              temperature: 0.5,
             },
           });
 
           const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("AI_TIMEOUT")), 12000)
+            setTimeout(() => reject(new Error("AI_TIMEOUT")), 3500)
           );
 
           const response: any = await Promise.race([aiPromise, timeoutPromise]);
@@ -2012,12 +2053,12 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
 
     const ai = getGeminiClient();
     const candidateModels = [
-      "gemini-3.8-flash",
+      "gemini-2.5-flash",
       "gemini-flash-latest",
-      "gemini-3.1-flash-lite",
     ];
 
     let streamSucceeded = false;
+    const streamStart = Date.now();
 
     if (ai) {
       for (const modelName of candidateModels) {
@@ -2041,6 +2082,8 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
           }
 
           streamSucceeded = true;
+          const durationMs = Date.now() - streamStart;
+          recordAiMetric("/api/socratic/chat/stream", modelName, durationMs, true);
           break;
         } catch (modelErr: any) {
           if (clientClosed || modelErr?.name === "AbortError") break;
@@ -2117,14 +2160,12 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
 
       const ai = getGeminiClient();
       const candidateModels = [
-        "gemini-flash-lite-latest",
-        "models/gemini-3-flash-preview",
-        "models/gemini-flash-lite-latest",
+        "gemini-2.5-flash",
         "gemini-flash-latest",
-        "models/gemini-3.1-flash-lite",
       ];
 
       let replyText = "";
+      const syncStart = Date.now();
       if (ai) {
         for (const modelName of candidateModels) {
           try {
@@ -2140,6 +2181,8 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
             const candidateText = response.candidates?.[0]?.content?.parts?.[0]?.text || response.text;
             if (candidateText && candidateText.trim()) {
               replyText = candidateText.trim();
+              const durationMs = Date.now() - syncStart;
+              recordAiMetric("/api/socratic/chat", modelName, durationMs, true);
               break;
             }
           } catch (modelErr: any) {
@@ -4331,7 +4374,7 @@ Retorne APENAS um JSON válido no formato:
 }`;
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
+            model: "gemini-2.5-flash",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
@@ -4453,7 +4496,7 @@ Retorne APENAS um JSON válido no formato:
 }`;
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
+            model: "gemini-2.5-flash",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
@@ -4556,7 +4599,7 @@ Retorne APENAS um JSON estritamente válido no formato:
 }`;
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
+            model: "gemini-2.5-flash",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
@@ -4734,7 +4777,7 @@ Retorne ESTRITAMENTE um JSON no seguinte schema:
           contentParts.push({ text: "Analise o material acadêmico acima e gere a estrutura completa de disciplinas e módulos de estudo do IFES." });
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-3.8-flash",
+            model: "gemini-2.5-flash",
             contents: contentParts,
             config: {
               systemInstruction: systemPrompt,

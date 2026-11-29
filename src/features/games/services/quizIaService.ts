@@ -201,7 +201,7 @@ export async function generateUnprecedentedQuizQuestions(params: {
   const context = academicContext || getAcademicContextForSubject(subject).referenceSummary;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/quiz/generate-questions`, {
       method: "POST",

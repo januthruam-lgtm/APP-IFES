@@ -23,6 +23,7 @@ import {
   Shield,
   Send,
   HelpCircle,
+  Gamepad2,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { useAccessibility } from "../lib/accessibility";
@@ -47,6 +48,7 @@ interface CourseWorkspaceViewProps {
   onRewardCoins?: (coins: number) => void;
   onOpenLesson?: (module: TrackModule) => void;
   onOpenPrivateChatWithMember?: (member: CourseMember) => void;
+  onPracticeCourse?: (courseName: string, topic?: string) => void;
 }
 
 export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
@@ -58,6 +60,7 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
   onRewardCoins,
   onOpenLesson,
   onOpenPrivateChatWithMember,
+  onPracticeCourse,
 }) => {
   const [activeTab, setActiveTab] = useState<
     "contents" | "assignments" | "forums" | "quizzes" | "participants" | "modules" | "grades"
@@ -566,6 +569,17 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+            {onPracticeCourse && (
+              <button
+                onClick={() => onPracticeCourse(courseTitle)}
+                className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-95"
+                title={`Jogar minigames educativos de ${courseTitle}`}
+              >
+                <Gamepad2 className="w-4 h-4 text-amber-300" />
+                <span>Praticar nos Jogos</span>
+              </button>
+            )}
+
             {(course as any).moodleId ? (
               <a
                 href={`${user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br"}/course/view.php?id=${(course as any).moodleId}`}
@@ -733,19 +747,32 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
                   className="rounded-3xl border border-[var(--app-border)] bg-[var(--app-card)] overflow-hidden shadow-xs"
                 >
                   {/* Cabeçalho da Seção */}
-                  <div className="p-5 sm:p-6 bg-gradient-to-r from-[var(--app-bg)] to-transparent border-b border-[var(--app-border)] space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--app-primary)]/10 text-[var(--app-primary)]">
-                        Tópico {sIdx + 1}
-                      </span>
-                      <h3 className="text-sm sm:text-base font-black text-[var(--app-text)]">
-                        {section.name}
-                      </h3>
+                  <div className="p-5 sm:p-6 bg-gradient-to-r from-[var(--app-bg)] to-transparent border-b border-[var(--app-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--app-primary)]/10 text-[var(--app-primary)]">
+                          Tópico {sIdx + 1}
+                        </span>
+                        <h3 className="text-sm sm:text-base font-black text-[var(--app-text)]">
+                          {section.name}
+                        </h3>
+                      </div>
+                      {section.summary && (
+                        <p className="text-xs text-[var(--app-text-muted)] line-clamp-2 pt-0.5">
+                          {section.summary}
+                        </p>
+                      )}
                     </div>
-                    {section.summary && (
-                      <p className="text-xs text-[var(--app-text-muted)] line-clamp-2 pt-0.5">
-                        {section.summary}
-                      </p>
+
+                    {onPracticeCourse && (
+                      <button
+                        onClick={() => onPracticeCourse(courseTitle, section.name)}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
+                        title={`Praticar minigames educativos sobre ${section.name}`}
+                      >
+                        <Gamepad2 className="w-3.5 h-3.5" />
+                        <span>Praticar Tópico</span>
+                      </button>
                     )}
                   </div>
 
