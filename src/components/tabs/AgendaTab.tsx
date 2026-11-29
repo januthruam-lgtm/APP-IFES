@@ -121,7 +121,7 @@ export const AgendaTab: React.FC<AgendaTabProps> = ({
   const [formData, setFormData] = useState(dataSelecionada);
   const [formHoraInicio, setFormHoraInicio] = useState("09:00");
   const [formHoraFim, setFormHoraFim] = useState("10:30");
-  const [formTipo, setFormTipo] = useState<"prova" | "trabalho" | "reuniao">("trabalho");
+  const [formTipo, setFormTipo] = useState<AgendaEvent["type"]>("trabalho");
   const [formMateria, setFormMateria] = useState(courses[0]?.title || "Geral");
   const [formLocal, setFormLocal] = useState("Campus IFES");
 
@@ -154,7 +154,7 @@ export const AgendaTab: React.FC<AgendaTabProps> = ({
       const matchBusca =
         !busca.trim() ||
         ev.title.toLowerCase().includes(busca.toLowerCase().trim()) ||
-        ev.courseName.toLowerCase().includes(busca.toLowerCase().trim());
+        (ev.courseName || "").toLowerCase().includes(busca.toLowerCase().trim());
       return matchTipo && matchMateria && matchBusca;
     });
   }, [events, filtroTipo, filtroMateria, busca]);
@@ -194,8 +194,8 @@ export const AgendaTab: React.FC<AgendaTabProps> = ({
     setFormData(ev.date);
     setFormHoraInicio(ev.startTime);
     setFormHoraFim(ev.endTime);
-    setFormTipo(ev.type);
-    setFormMateria(ev.courseName);
+    setFormTipo(ev.type || "trabalho");
+    setFormMateria(ev.courseName || "Geral");
     setFormLocal(ev.locationOrLink || "Campus IFES");
     setIsModalOpen(true);
   };

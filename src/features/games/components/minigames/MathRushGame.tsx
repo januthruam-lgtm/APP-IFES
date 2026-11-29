@@ -9,16 +9,24 @@ import {
   CheckCircle2,
   XCircle,
   TrendingUp,
+  ShieldCheck,
 } from "lucide-react";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
 import { getEnrolledAcademicCourses } from "../../services/avaGameContentService";
 import { fetchAcademicMathProblems } from "../../services/challengeIaService";
+import {
+  getCoherentMathProblems,
+  markAcademicItemAsPresented,
+} from "../../services/academicGameBankService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
 
 interface MathRushGameProps {
   userId: string;
   userName: string;
   sessionToken: string;
+  initialCourse?: string;
+  initialTopic?: string;
   onFinishGame: (payload: SessionResultPayload) => void;
   onExit: () => void;
 }
@@ -27,22 +35,28 @@ interface MathProblem {
   equation: string;
   options: number[];
   correctAnswer: number;
-  type: "Aritmética" | "Equação" | "Porcentagem" | "Função" | "Financeira";
+  type: string;
   explanation?: string;
+  referenceSource?: string;
 }
 
 export const MathRushGame: React.FC<MathRushGameProps> = ({
   userId,
   sessionToken,
+  initialCourse,
+  initialTopic,
   onFinishGame,
   onExit,
 }) => {
   const enrolledCourses = getEnrolledAcademicCourses();
   const [selectedCourse, setSelectedCourse] = useState<string>(
+    initialCourse ||
     enrolledCourses.find((c) => c.name.toLowerCase().includes("finan") || c.name.toLowerCase().includes("matem"))?.name ||
     enrolledCourses[0]?.name ||
     "Gestão Financeira e Orçamentária"
   );
+  const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic || "");
+  const [academicProblems, setAcademicProblems] = useState<any[]>([]);
 
   const [gameState, setGameState] = useState<"LOBBY" | "PLAYING" | "SUMMARY">("LOBBY");
   const [currentProblem, setCurrentProblem] = useState<MathProblem | null>(null);
@@ -124,13 +138,26 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
 
   const handleStartGame = () => {
     gameAudio.playClick();
+    const probs = getCoherentMathProblems(selectedCourse, 6);
+    setAcademicProblems(probs);
     setScore(0);
     setCombo(0);
     setHighestCombo(0);
     setCorrectCount(0);
     setTotalProblems(0);
     setTimeLeft(30);
-    setCurrentProblem(generateProblem(1));
+
+    const first = probs[0] ? {
+      equation: probs[0].equation,
+      options: probs[0].options,
+      correctAnswer: probs[0].correctAnswer,
+      type: probs[0].type,
+      explanation: probs[0].explanation,
+      referenceSource: probs[0].referenceSource,
+    } : generateProblem(1);
+
+    setCurrentProblem(first);
+    markAcademicItemAsPresented(userId, selectedCourse, selectedTopic, "math", first.equation);
     setGameState("PLAYING");
   };
 
@@ -203,9 +230,47 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
       gameAudio.playWrong();
     }
 
-    // Próximo problema dinâmico
-    setCurrentProblem(generateProblem(correctCount + 1));
+    // Próximo problema dinâmico coerente com a matéria
+    const nextIdx = (totalProblems + 1) % (academicProblems.length || 1);
+    const nextProbRaw = academicProblems[nextIdx];
+    const nextProblem: MathProblem = nextProbRaw ? {
+      equation: nextProbRaw.equation,
+      options: nextProbRaw.options,
+      correctAnswer: nextProbRaw.correctAnswer,
+      type: nextProbRaw.type,
+      explanation: nextProbRaw.explanation,
+      referenceSource: nextProbRaw.referenceSource,
+    } : generateProblem(correctCount + 1);
+
+    setCurrentProblem(nextProblem);
+    markAcademicItemAsPresented(userId, selectedCourse, selectedTopic, "math", nextProblem.equation);
   };
+
+  // Suporte a teclado físico no computador (Desktop / PC)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
+        return;
+      }
+
+      if (gameState === "PLAYING" && currentProblem) {
+        const key = e.key;
+        let chosenIdx: number | null = null;
+        if (key === "1") chosenIdx = 0;
+        else if (key === "2") chosenIdx = 1;
+        else if (key === "3") chosenIdx = 2;
+        else if (key === "4") chosenIdx = 3;
+
+        if (chosenIdx !== null && typeof currentProblem.options[chosenIdx] === "number") {
+          e.preventDefault();
+          handleSelectAnswer(currentProblem.options[chosenIdx]);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [gameState, currentProblem]);
 
   return (
     <div className="w-full max-w-2xl mx-auto bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl shadow-xl overflow-hidden flex flex-col">
@@ -222,23 +287,13 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
-            value={selectedCourse}
-            onChange={(e) => setSelectedCourse(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--app-card)] border border-[var(--app-border)] text-[var(--app-text)] cursor-pointer"
-          >
-            {enrolledCourses.map((c) => (
-              <option key={c.id} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </select>
           <button
             onClick={() => {
               const muted = gameAudio.toggleMute();
               setIsAudioMuted(muted);
             }}
             className="p-2 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-border)]/50 transition cursor-pointer"
+            title={isAudioMuted ? "Ativar som" : "Desativar som"}
           >
             {isAudioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -249,6 +304,20 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
             Sair
           </button>
         </div>
+      </div>
+
+      {/* Seletor Curricular Integrado do AVA IFES */}
+      <div className="p-3 sm:p-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/30">
+        <AcademicTopicSelectorBar
+          selectedSubject={selectedCourse}
+          onSubjectChange={(subj) => {
+            setSelectedCourse(subj);
+            setSelectedTopic("");
+          }}
+          selectedTopic={selectedTopic}
+          onTopicChange={(top) => setSelectedTopic(top)}
+          compact
+        />
       </div>
 
       {/* LOBBY */}
@@ -322,9 +391,17 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
 
           {/* Problema Atual */}
           <div className="p-6 rounded-3xl bg-[var(--app-card-secondary)]/50 border border-[var(--app-border)] text-center space-y-3">
-            <span className="px-3 py-1 rounded-full bg-[var(--app-card)] border border-[var(--app-border)] text-[10px] uppercase font-bold text-[var(--app-text-muted)] tracking-wider inline-block">
-              {currentProblem.type}
-            </span>
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <span className="px-3 py-1 rounded-full bg-[var(--app-card)] border border-[var(--app-border)] text-[10px] uppercase font-bold text-[var(--app-text-muted)] tracking-wider inline-block">
+                {currentProblem.type}
+              </span>
+              {currentProblem.referenceSource && (
+                <span className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  <span>{currentProblem.referenceSource}</span>
+                </span>
+              )}
+            </div>
             <h4 className="text-xl sm:text-2xl font-black font-mono text-[var(--app-text)] tracking-tight">
               {currentProblem.equation}
             </h4>

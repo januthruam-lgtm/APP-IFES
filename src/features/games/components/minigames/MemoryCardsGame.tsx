@@ -9,17 +9,25 @@ import {
   Layers,
   ChevronRight,
   HelpCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { MEMORY_CONCEPT_PAIRS, MemoryConceptPair } from "../../data/memoryPairs";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
 import { getEnrolledAcademicCourses } from "../../services/avaGameContentService";
 import { fetchAcademicMemoryPairs, MemoryPair } from "../../services/challengeIaService";
+import {
+  getCoherentMemoryPairs,
+  markAcademicItemAsPresented,
+} from "../../services/academicGameBankService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
 
 interface MemoryCardsGameProps {
   userId: string;
   userName: string;
   sessionToken: string;
+  initialCourse?: string;
+  initialTopic?: string;
   onFinishGame: (payload: SessionResultPayload) => void;
   onExit: () => void;
 }
@@ -37,13 +45,16 @@ interface CardItem {
 export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
   userId,
   sessionToken,
+  initialCourse,
+  initialTopic,
   onFinishGame,
   onExit,
 }) => {
   const enrolledCourses = getEnrolledAcademicCourses();
   const [selectedSubject, setSelectedSubject] = useState<string>(
-    enrolledCourses[0]?.name || "Teoria Geral da Administração II"
+    initialCourse || enrolledCourses[0]?.name || "Teoria Geral da Administração II"
   );
+  const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic || "");
 
   const [phase, setPhase] = useState<number>(1); // 1 = 6 pares (12 cartas), 2 = 8 pares (16 cartas), 3 = 10 pares (20 cartas)
   const [cards, setCards] = useState<CardItem[]>([]);
@@ -59,7 +70,7 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
 
   const timerRef = useRef<any>(null);
 
-  const initGame = async (ph: number, subject = selectedSubject) => {
+  const initGame = async (ph: number, subject = selectedSubject, topic = selectedTopic) => {
     setIsLoadingPairs(true);
     const pairCount = ph === 1 ? 6 : ph === 2 ? 8 : 10;
 
@@ -75,8 +86,13 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
     }
 
     if (!pairs || pairs.length === 0) {
-      const shuffledPool = [...MEMORY_CONCEPT_PAIRS].sort(() => Math.random() - 0.5);
-      pairs = shuffledPool.slice(0, pairCount);
+      const coherent = getCoherentMemoryPairs(subject, topic, pairCount, userId);
+      pairs = coherent.map((cp) => ({
+        id: cp.id,
+        termA: cp.termA,
+        termB: cp.termB,
+        hint: cp.hint,
+      }));
     }
 
     setIsLoadingPairs(false);
@@ -114,9 +130,9 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
   };
 
   useEffect(() => {
-    initGame(phase, selectedSubject);
+    initGame(phase, selectedSubject, selectedTopic);
     return () => clearInterval(timerRef.current);
-  }, [phase, selectedSubject]);
+  }, [phase, selectedSubject, selectedTopic]);
 
   // Cronômetro
   useEffect(() => {
@@ -160,17 +176,17 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
           // Feedback Educativo: exibe o conceito conectado
           const term = card1.type === "termA" ? card1.text : card2.text;
           const def = card1.type === "termB" ? card1.text : card2.text;
+          markAcademicItemAsPresented(userId, selectedSubject, selectedTopic, "memory", `${term} - ${def}`);
           setMatchedToast(`Conceito Aprendido: "${term}" → ${def}`);
           setTimeout(() => setMatchedToast(null), 4000);
 
-          setMatchesCount((prev) => {
-            const nextMatch = prev + 1;
-            const totalPairs = cards.length / 2;
-            if (nextMatch >= totalPairs) {
-              handlePhaseVictory();
-            }
-            return nextMatch;
-          });
+          setMatchesCount((prev) => prev + 1);
+
+          // Verifica se todas as cartas da fase foram resolvidas
+          const isAllPairsMatched = matchedCards.length > 0 && matchedCards.every((c) => c.isMatched);
+          if (isAllPairsMatched) {
+            handlePhaseVictory();
+          }
         }, 300);
       } else {
         // NO MATCH
@@ -188,20 +204,25 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
 
   const handlePhaseVictory = () => {
     setIsCompleted(true);
-    clearInterval(timerRef.current);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
     gameAudio.playVictory();
 
     const totalPairs = cards.length / 2;
     const efficiencyScore = Math.max(100, Math.round((totalPairs * 100) - (movesCount * 8) - (secondsElapsed * 2)));
 
-    onFinishGame({
-      sessionToken,
-      gameId: "memory_cards",
-      score: efficiencyScore,
-      movesCount,
-      phasesCompleted: phase,
-      extraNote: `Fase ${phase} (${cards.length} cartas) em ${movesCount} movimentos`,
-    });
+    // Executa onFinishGame fora do ciclo de renderização do componente
+    setTimeout(() => {
+      onFinishGame({
+        sessionToken,
+        gameId: "memory_cards",
+        score: efficiencyScore,
+        movesCount,
+        phasesCompleted: phase,
+        extraNote: `Fase ${phase} (${cards.length} cartas) em ${movesCount} movimentos`,
+      });
+    }, 100);
   };
 
   const formatTime = (secs: number) => {
@@ -225,23 +246,13 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
-            value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--app-card)] border border-[var(--app-border)] text-[var(--app-text)] cursor-pointer"
-          >
-            {enrolledCourses.map((c) => (
-              <option key={c.id} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </select>
           <button
             onClick={() => {
               const muted = gameAudio.toggleMute();
               setIsAudioMuted(muted);
             }}
             className="p-2 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-border)]/50 transition cursor-pointer"
+            title={isAudioMuted ? "Ativar som" : "Desativar som"}
           >
             {isAudioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -252,6 +263,20 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
             Sair
           </button>
         </div>
+      </div>
+
+      {/* Seletor Curricular Integrado do AVA IFES */}
+      <div className="p-3 sm:p-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/30">
+        <AcademicTopicSelectorBar
+          selectedSubject={selectedSubject}
+          onSubjectChange={(subj) => {
+            setSelectedSubject(subj);
+            setSelectedTopic("");
+          }}
+          selectedTopic={selectedTopic}
+          onTopicChange={(top) => setSelectedTopic(top)}
+          compact
+        />
       </div>
 
       {/* Barra de Status e Seleção de Fases */}

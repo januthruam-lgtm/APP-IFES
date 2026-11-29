@@ -1,11 +1,13 @@
 export interface QuizQuestion {
   id: string;
-  category: "Matemática" | "Português" | "História" | "Geografia" | "Física" | "Química" | "Administração" | "Economia" | "Conhecimentos Gerais";
+  category: string;
   difficulty: "facil" | "medio" | "dificil";
   question: string;
   options: [string, string, string, string];
   correctIndex: number;
   explanation: string;
+  referenceSource?: string;
+  topic?: string;
 }
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [

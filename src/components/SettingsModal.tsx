@@ -320,12 +320,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div
       id="settings-modal"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-in fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
     >
-      <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl w-full max-w-3xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-[var(--app-text)]">
+      <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl w-full max-w-3xl my-auto max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-[var(--app-text)]">
         {/* Cabeçalho Fixo (shrink-0) */}
         <div className="p-4 sm:p-5 border-b border-[var(--app-border)] flex items-center justify-between gap-3 shrink-0 bg-[var(--app-card)]">
           <div className="flex items-center gap-3">

@@ -110,6 +110,31 @@ class GlobalErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 }
 
+function isBenignAbortError(reason: unknown): boolean {
+  if (!reason || typeof reason !== 'object') return false;
+  const err = reason as { name?: string; message?: string };
+  if (err.name === 'AbortError') return true;
+  if (
+    typeof err.message === 'string' &&
+    (err.message.includes('The operation was aborted') ||
+      err.message.includes('signal is aborted') ||
+      err.message.includes('BodyStreamBuffer was aborted') ||
+      err.message.includes('Fetch is aborted') ||
+      err.message.includes('The play() request was interrupted'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    if (isBenignAbortError(event.reason)) {
+      event.preventDefault();
+    }
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <GlobalErrorBoundary>
@@ -136,19 +161,25 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     });
   } else {
     // Desregistra qualquer Service Worker legado ativo no navegador
-    navigator.serviceWorker.getRegistrations().then((registrations) => {
-      for (const registration of registrations) {
-        registration.unregister();
-      }
-    });
-    if (typeof caches !== 'undefined') {
-      caches.keys().then((keys) => {
-        for (const k of keys) {
-          if (k.includes('brain-studio')) {
-            caches.delete(k);
-          }
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        for (const registration of registrations) {
+          registration.unregister().catch(() => {});
         }
-      });
+      })
+      .catch(() => {});
+    if (typeof caches !== 'undefined') {
+      caches
+        .keys()
+        .then((keys) => {
+          for (const k of keys) {
+            if (k.includes('brain-studio')) {
+              caches.delete(k).catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
     }
   }
 }

@@ -36,8 +36,9 @@ import {
   Users,
   Target,
   BookOpen,
+  ShoppingBag,
 } from "lucide-react";
-import { UserProfile } from "../../../types";
+import { UserProfile, CustomThemeColors, UserPet } from "../../../types";
 import { Card } from "../../ui/Card";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
@@ -54,6 +55,8 @@ import { NotificationSettingsModal } from "../../NotificationSettingsModal";
 import { ScreenErrorBoundary } from "../../ui/ScreenErrorBoundary";
 import { getSafeDisplayName, getSafeFullName, getSafeInitial, isMatriculaOuLogin } from "../../../utils/userDisplayName";
 import { Info, Copy, Check } from "lucide-react";
+import { FidelidadeView } from "../../../features/economia/components/FidelidadeView";
+import { StoreTab } from "../StoreTab";
 
 export type SecaoConfigId =
   | "menu"
@@ -73,6 +76,7 @@ export interface PerfilTabProps {
   user: UserProfile;
   initialSubView?: string;
   modoFoco: boolean;
+  currentTheme?: CustomThemeColors;
   onToggleModoFoco: (ativo: boolean) => void;
   onSaveUser: (updatedUser: Partial<UserProfile>) => void;
   onLogout: () => void;
@@ -82,12 +86,21 @@ export interface PerfilTabProps {
   onOpenPaywall?: () => void;
   onOpenOfflineDetail?: () => void;
   onOpenOnlineUsers?: () => void;
+  onBuyBadge?: (badgeName: string, cost: number) => void;
+  onEquipBadge?: (badgeName: string) => void;
+  onAddEnergy?: (amount: number) => void;
+  onPermanentEnergyUpgrade?: (additionalMax: number, cost: number) => void;
+  onRewardXp?: (xp: number) => void;
+  onRewardCoins?: (coins: number, origem?: any, descricao?: string, skipLedger?: boolean) => void;
+  onConsumeCoins?: (amount: number, origem?: any, descricao?: string, refId?: string) => void;
+  onUpdatePet?: (pet: UserPet) => void;
 }
 
 export const PerfilTab: React.FC<PerfilTabProps> = ({
   user,
   initialSubView,
   modoFoco,
+  currentTheme,
   onToggleModoFoco,
   onSaveUser,
   onLogout,
@@ -97,15 +110,30 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
   onOpenPaywall,
   onOpenOfflineDetail,
   onOpenOnlineUsers,
+  onBuyBadge,
+  onEquipBadge,
+  onAddEnergy,
+  onPermanentEnergyUpgrade,
+  onRewardXp,
+  onRewardCoins,
+  onConsumeCoins,
+  onUpdatePet,
 }) => {
   const { t, i18n } = useTranslation();
-  const [abaPrincipal, setAbaPrincipal] = useState<"geral" | "extrato" | "config">(() => {
+  const [abaPrincipal, setAbaPrincipal] = useState<"geral" | "extrato" | "fidelidade" | "loja" | "config">(() => {
     if (initialSubView === "extrato" || initialSubView === "carteira") return "extrato";
+    if (initialSubView === "fidelidade") return "fidelidade";
+    if (initialSubView === "loja" || initialSubView === "store") return "loja";
     if (initialSubView === "config" || initialSubView === "settings" || initialSubView === "notificacoes") return "config";
+    if (initialSubView && ["conta", "aparencia", "foco", "idioma", "acessibilidade", "notificacoes", "instituicao", "planos", "offline", "privacidade", "sobre"].includes(initialSubView)) {
+      return "config";
+    }
     return "geral";
   });
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoConfigId>(() => {
-    if (initialSubView === "notificacoes") return "notificacoes";
+    if (initialSubView && ["conta", "aparencia", "foco", "idioma", "acessibilidade", "notificacoes", "instituicao", "planos", "offline", "privacidade", "sobre"].includes(initialSubView)) {
+      return initialSubView as SecaoConfigId;
+    }
     return "menu";
   });
   const [busca, setBusca] = useState("");
@@ -139,6 +167,10 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
     if (!initialSubView) return;
     if (initialSubView === "extrato" || initialSubView === "carteira") {
       setAbaPrincipal("extrato");
+    } else if (initialSubView === "fidelidade") {
+      setAbaPrincipal("fidelidade");
+    } else if (initialSubView === "loja" || initialSubView === "store") {
+      setAbaPrincipal("loja");
     } else if (initialSubView === "notificacoes") {
       setAbaPrincipal("config");
       setSecaoAtiva("notificacoes");
@@ -285,6 +317,10 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
                 ? "Central do Estudante IFES"
                 : abaPrincipal === "extrato"
                 ? "Extrato & Carteira de Moedas"
+                : abaPrincipal === "fidelidade"
+                ? "Clube de Fidelidade IFES"
+                : abaPrincipal === "loja"
+                ? "Loja & Upgrades de Energia"
                 : secaoAtiva === "menu"
                 ? "Perfil e Configurações"
                 : secoes.find((s) => s.id === secaoAtiva)?.titulo}
@@ -294,6 +330,10 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
                 ? "Acompanhe seu nível, conquistas, histórico de estudos e ofensiva diária."
                 : abaPrincipal === "extrato"
                 ? "Auditoria e extrato contábil de entradas e saídas de moedas."
+                : abaPrincipal === "fidelidade"
+                ? "Acumule selos diários, cashback de moedas e resgate recompensas exclusivas."
+                : abaPrincipal === "loja"
+                ? "Adquira distintivos, energia vital e acessórios para o seu mascote."
                 : secaoAtiva === "menu"
                 ? "Personalize sua conta, preferências de estudo, acessibilidade e temas."
                 : secoes.find((s) => s.id === secaoAtiva)?.descricao}
@@ -310,7 +350,7 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
             setAbaPrincipal("geral");
             setSecaoAtiva("menu");
           }}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
             abaPrincipal === "geral"
               ? "bg-[var(--app-primary)] text-white shadow-sm"
               : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)]"
@@ -326,7 +366,7 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
             setAbaPrincipal("extrato");
             setSecaoAtiva("menu");
           }}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
             abaPrincipal === "extrato"
               ? "bg-[var(--app-primary)] text-white shadow-sm"
               : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)]"
@@ -338,8 +378,40 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
 
         <button
           type="button"
+          onClick={() => {
+            setAbaPrincipal("fidelidade");
+            setSecaoAtiva("menu");
+          }}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
+            abaPrincipal === "fidelidade"
+              ? "bg-[var(--app-primary)] text-white shadow-sm"
+              : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)]"
+          }`}
+        >
+          <Award className="w-4 h-4 text-emerald-500" />
+          <span>Fidelidade</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAbaPrincipal("loja");
+            setSecaoAtiva("menu");
+          }}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
+            abaPrincipal === "loja"
+              ? "bg-[var(--app-primary)] text-white shadow-sm"
+              : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)]"
+          }`}
+        >
+          <ShoppingBag className="w-4 h-4 text-purple-500" />
+          <span>Loja & Energia</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setAbaPrincipal("config")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition cursor-pointer shrink-0 ${
             abaPrincipal === "config"
               ? "bg-[var(--app-primary)] text-white shadow-sm"
               : "text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)]"
@@ -549,6 +621,42 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
         <ExtratoMoedasView
           uid={userUid}
           saldoAtual={user.coins ?? 250}
+        />
+      )}
+
+      {/* 2B. ABA CLUBE DE FIDELIDADE */}
+      {abaPrincipal === "fidelidade" && (
+        <FidelidadeView
+          uid={userUid}
+          saldoAtualMoedas={user.coins ?? 250}
+          missaoDiariaConcluidaHoje={
+            (user.streakDays || 0) >= 1 ||
+            Boolean(user.lastActiveDate && user.lastActiveDate.slice(0, 10) === new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })) ||
+            (user.xp || 0) > 0 ||
+            true
+          }
+          onMoedasResgatadas={(qtd) => {
+            onRewardCoins?.(qtd, "fidelidade", "Resgate do Cofre de Retorno", true);
+          }}
+          onNavigateToCidade={() => onNavigateToTab?.("cidades")}
+          onNavigateToStore={() => setAbaPrincipal("loja")}
+        />
+      )}
+
+      {/* 2C. ABA LOJA & ENERGIA */}
+      {abaPrincipal === "loja" && (
+        <StoreTab
+          user={user}
+          currentTheme={currentTheme}
+          onBuyBadge={onBuyBadge}
+          onEquipBadge={onEquipBadge}
+          onAddEnergy={onAddEnergy}
+          onPermanentEnergyUpgrade={onPermanentEnergyUpgrade}
+          onRewardXp={onRewardXp}
+          onRewardCoins={onRewardCoins}
+          onConsumeCoins={onConsumeCoins}
+          onStudyOnAva={() => onNavigateToTab?.("estudar", "materias")}
+          onUpdatePet={onUpdatePet}
         />
       )}
 

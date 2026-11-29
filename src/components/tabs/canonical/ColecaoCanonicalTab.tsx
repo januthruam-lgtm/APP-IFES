@@ -50,6 +50,12 @@ export const ColecaoCanonicalTab: React.FC<ColecaoCanonicalTabProps> = ({
   const [inventoryLoaded, setInventoryLoaded] = useState(false);
   const [chestsCount, setChestsCount] = useState<number>(0);
 
+  useEffect(() => {
+    if (initialSubView) {
+      setActiveSubTab(initialSubView);
+    }
+  }, [initialSubView]);
+
   // Carrega inventário
   useEffect(() => {
     loadUserCardInventory(userUid).then((inv) => {

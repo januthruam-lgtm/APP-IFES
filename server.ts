@@ -359,11 +359,15 @@ async function startServer() {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-      const rorRes = await fetch(rorUrl.toString(), {
-        signal: controller.signal,
-        headers: { Accept: "application/json", "User-Agent": "BrainStudio/2.0 (student app)" },
-      });
-      clearTimeout(timeoutId);
+      let rorRes: Response;
+      try {
+        rorRes = await fetch(rorUrl.toString(), {
+          signal: controller.signal,
+          headers: { Accept: "application/json", "User-Agent": "BrainStudio/2.0 (student app)" },
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (!rorRes.ok) {
         return res.json([]);
@@ -948,7 +952,7 @@ Retorne ESTRITAMENTE JSON:
   ]
 }`;
 
-          // Timeout de 3800ms para evitar qualquer lentidão perceptível para o aluno
+          // Timeout de 12000ms para permitir geração completa de alta qualidade pelo Gemini
           const aiPromise = ai.models.generateContent({
             model: "gemini-flash-latest",
             contents: prompt,
@@ -959,7 +963,7 @@ Retorne ESTRITAMENTE JSON:
           });
 
           const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("AI_TIMEOUT")), 3800)
+            setTimeout(() => reject(new Error("AI_TIMEOUT")), 12000)
           );
 
           const response: any = await Promise.race([aiPromise, timeoutPromise]);
@@ -1082,7 +1086,7 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
           });
 
           const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("AI_TIMEOUT")), 3500)
+            setTimeout(() => reject(new Error("AI_TIMEOUT")), 12000)
           );
 
           const response: any = await Promise.race([aiPromise, timeoutPromise]);
@@ -1104,49 +1108,187 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
         }
       }
 
-      // Fallback curricular instantâneo de acordo com gameType
+      // Fallback curricular instantâneo e rigorosamente coerente com a disciplina selecionada
+      const s = (subject || "").toLowerCase();
       let fallbackData: any = {};
+
       if (gameType === "memory_pairs") {
-        fallbackData = {
-          pairs: [
-            { id: "fp_1", termA: "Fayol", termB: "Fundador da Teoria Clássica e das 5 funções do gestor", hint: "Teoria Clássica" },
-            { id: "fp_2", termA: "APO", termB: "Administração por Objetivos com metas participativas", hint: "Peter Drucker" },
-            { id: "fp_3", termA: "PDCA", termB: "Ciclo contínuo de Planejar, Fazer, Checar e Agir", hint: "Qualidade" },
-            { id: "fp_4", termA: "DRE", termB: "Demonstração que apura lucro ou prejuízo do período", hint: "Finanças" },
-            { id: "fp_5", termA: "Curva ABC", termB: "Classificação de estoques pelo valor financeiro acumulado", hint: "Logística" },
-            { id: "fp_6", termA: "4 Ps", termB: "Composto de Produto, Preço, Praça e Promoção", hint: "Marketing" },
-          ],
-        };
+        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+          fallbackData = {
+            pairs: [
+              { id: "fp_fin_1", termA: "MCU", termB: "Preço de venda menos custos e despesas variáveis", hint: "Margem" },
+              { id: "fp_fin_2", termA: "Break-even", termB: "Volume onde a receita cobre todos os custos (lucro zero)", hint: "Equilíbrio" },
+              { id: "fp_fin_3", termA: "DRE", termB: "Relatório contábil que apura lucro ou prejuízo do exercício", hint: "Demonstração" },
+              { id: "fp_fin_4", termA: "Capital de Giro", termB: "Ativo Circulante menos Passivo Circulante operacional", hint: "Liquidez" },
+              { id: "fp_fin_5", termA: "Juros Compostos", termB: "Juros sobre juros incidindo sobre o montante acumulado", hint: "Valor no Tempo" },
+              { id: "fp_fin_6", termA: "EBITDA", termB: "Lucro antes de juros, impostos, depreciação e amortização", hint: "Geração Operacional" },
+            ],
+          };
+        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+          fallbackData = {
+            pairs: [
+              { id: "fp_log_1", termA: "Curva ABC", termB: "Classificação de estoques pelo valor financeiro acumulado (80/20)", hint: "Pareto" },
+              { id: "fp_log_2", termA: "Ciclo PDCA", termB: "Planejar, Fazer, Checar e Agir para melhoria contínua", hint: "Qualidade" },
+              { id: "fp_log_3", termA: "Ishikawa", termB: "Diagrama 6Ms de causa e efeito para achar a causa-raiz", hint: "Espinha de Peixe" },
+              { id: "fp_log_4", termA: "Logística Reversa", termB: "Fluxo de produtos do consumidor de volta para reciclagem", hint: "Sustentabilidade" },
+              { id: "fp_log_5", termA: "Lead Time", termB: "Tempo total entre a emissão do pedido e a entrega ao cliente", hint: "Prazo Total" },
+              { id: "fp_log_6", termA: "Just in Time", termB: "Produzir apenas no momento exato e quantidade demandada", hint: "Eliminação de Desperdício" },
+            ],
+          };
+        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+          fallbackData = {
+            pairs: [
+              { id: "fp_inf_1", termA: "PROCV", termB: "Pesquisa vertical de valores em tabelas com base em chave", hint: "Planilha" },
+              { id: "fp_inf_2", termA: "PRIMARY KEY", termB: "Identificador único e irrepetível de cada registro na tabela SQL", hint: "Banco de Dados" },
+              { id: "fp_inf_3", termA: "Tríade CID", termB: "Confidencialidade, Integridade e Disponibilidade da informação", hint: "Segurança" },
+              { id: "fp_inf_4", termA: "SELECT", termB: "Comando SQL para consultar e recuperar dados filtrados", hint: "Consulta DML" },
+              { id: "fp_inf_5", termA: "Backup", termB: "Cópia de segurança para recuperação e contingência de dados", hint: "Resiliência" },
+              { id: "fp_inf_6", termA: "Tabela Dinâmica", termB: "Ferramenta de síntese e cruzamento analítico de dados", hint: "Relatórios" },
+            ],
+          };
+        } else if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação") || s.includes("comunicação")) {
+          fallbackData = {
+            pairs: [
+              { id: "fp_port_1", termA: "Respeitosamente", termB: "Fecho oficial para autoridades de hierarquia superior", hint: "Fecho Formal" },
+              { id: "fp_port_2", termA: "Atenciosamente", termB: "Fecho oficial para mesma hierarquia ou subordinados", hint: "Fecho Padrão" },
+              { id: "fp_port_3", termA: "Partícula SE", termB: "Apassivadora com VTD ou indeterminadora com VTI", hint: "Sintaxe" },
+              { id: "fp_port_4", termA: "Concordância", termB: "Harmonia entre verbo e sujeito ou substantivo e adjetivo", hint: "Gramática" },
+              { id: "fp_port_5", termA: "Ofício", termB: "Comunicação externa formal enviada entre órgãos públicos", hint: "Redação Oficial" },
+              { id: "fp_port_6", termA: "Memorando", termB: "Comunicação eminentemente interna entre unidades do IFES", hint: "Comunicação Interna" },
+            ],
+          };
+        } else {
+          fallbackData = {
+            pairs: [
+              { id: "fp_adm_1", termA: "Fayol", termB: "Fundador da Teoria Clássica e das 5 funções do gestor (POCCC)", hint: "Teoria Clássica" },
+              { id: "fp_adm_2", termA: "APO", termB: "Administração por Objetivos com metas negociadas e resultados", hint: "Peter Drucker" },
+              { id: "fp_adm_3", termA: "Weber", termB: "Teoria Burocrática fundamentada em normas escritas e impessoalidade", hint: "Burocracia" },
+              { id: "fp_adm_4", termA: "Maslow", termB: "Hierarquia piramidal das necessidades humanas motivacionais", hint: "Comportamental" },
+              { id: "fp_adm_5", termA: "Negentropia", termB: "Captação de recursos externos para combater desordem sistêmica", hint: "Sistemas" },
+              { id: "fp_adm_6", termA: "Contingência", termB: "A melhor estrutura depende das variáveis ambientais e externas", hint: "Relativismo" },
+            ],
+          };
+        }
       } else if (gameType === "academic_terms") {
-        fallbackData = {
-          terms: [
-            { id: "ft_1", word: "GESTAO", hint: "Processo de planejar, organizar, dirigir e controlar recursos", explanation: "Gestão é a coordenação de esforços humanos e recursos materiais para atingir metas institucionais." },
-            { id: "ft_2", word: "METAS", hint: "Objetivos quantitativos com prazo definido na APO", explanation: "Metas orientam o alinhamento estratégico e o foco de desempenho dos colaboradores." },
-            { id: "ft_3", word: "CUSTOS", hint: "Gastos incorridos na produção ou prestação de serviços", explanation: "O controle de custos é basilar para a formação do preço de venda e lucratividade." },
-            { id: "ft_4", word: "FLUXO", hint: "Movimentação contínua de caixa e materiais", explanation: "O fluxo de caixa operacional demonstra as entradas e saídas de recursos financeiros no tempo." },
-            { id: "ft_5", word: "LUCRO", hint: "Diferença positiva entre receitas totais e custos totais", explanation: "Lucro representa o retorno econômico do investimento da organização." },
-          ],
-        };
+        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+          fallbackData = {
+            terms: [
+              { id: "ft_fin_1", word: "MARGEM", hint: "Diferença entre o preço de venda e os custos variáveis", explanation: "A margem de contribuição garante a absorção dos custos fixos e a formação do lucro." },
+              { id: "ft_fin_2", word: "CAIXA", hint: "Disponibilidades imediatas para saldar dívidas operacionais", explanation: "O fluxo de caixa operacional é a bússola de solvência da organização." },
+              { id: "ft_fin_3", word: "LUCRO", hint: "Resultado financeiro positivo apurado ao final do exercício", explanation: "O lucro líquido recompensa o risco assumido pelos investidores." },
+              { id: "ft_fin_4", word: "JUROS", hint: "Remuneração do capital emprestado ao longo do tempo", explanation: "Taxas de juros compostos incidem sobre o montante acumulado a cada período." },
+              { id: "ft_fin_5", word: "BALANCO", hint: "Demonstração patrimonial da posição estática da empresa", explanation: "O Balanço Patrimonial equilibra Ativo, Passivo e Patrimônio Líquido." },
+            ],
+          };
+        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+          fallbackData = {
+            terms: [
+              { id: "ft_log_1", word: "ESTOQUE", hint: "Acumulação de insumos ou produtos para suprir a demanda", explanation: "A gestão eficiente de estoques evita desabastecimento e custos de capital parado." },
+              { id: "ft_log_2", word: "MODAIS", hint: "Vias de transporte de mercadorias (ferroviário, rodoviário, etc)", explanation: "A multimodalidade viabiliza o escoamento eficiente da produção." },
+              { id: "ft_log_3", word: "LEADTIME", hint: "Tempo total entre a emissão do pedido e a chegada ao cliente", explanation: "Reduzir o lead time aumenta a competitividade e agilidade de atendimento." },
+              { id: "ft_log_4", word: "KAIZEN", hint: "Filosofia japonesa de melhoria contínua gradual no trabalho", explanation: "O Kaizen envolve todos os colaboradores na busca de eficiência diária." },
+              { id: "ft_log_5", word: "CARGA", hint: "Conjunto de mercadorias acondicionadas para transporte", explanation: "A consolidação de cargas otimiza a taxa de ocupação dos veículos." },
+            ],
+          };
+        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+          fallbackData = {
+            terms: [
+              { id: "ft_inf_1", word: "TABELA", hint: "Estrutura relacional de dados em linhas e colunas no SQL", explanation: "Tabelas armazenam registros padronizados para consultas rápidas." },
+              { id: "ft_inf_2", word: "BACKUP", hint: "Cópia preventiva de segurança de bancos de dados", explanation: "Rotinas de backup garantem a disponibilidade perante incidentes de segurança." },
+              { id: "ft_inf_3", word: "CODIGO", hint: "Instruções lógicas executáveis escritas em linguagem técnica", explanation: "O código-fonte define as regras de negócio dos sistemas corporativos." },
+              { id: "ft_inf_4", word: "LOGICA", hint: "Estrutura de encadeamento coerente de comandos e dados", explanation: "A lógica de programação orienta o fluxo de decisão de algoritmos." },
+              { id: "ft_inf_5", word: "DADOS", hint: "Conjunto de valores brutos processados pela tecnologia", explanation: "Dados transformam-se em informação estratégica para suporte à gestão." },
+            ],
+          };
+        } else if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação") || s.includes("comunicação")) {
+          fallbackData = {
+            terms: [
+              { id: "ft_port_1", word: "COESAO", hint: "Ligação gramatical harmoniosa entre as frases do texto", explanation: "A coesão textual estrutura a clareza de relatórios e artigos acadêmicos." },
+              { id: "ft_port_2", word: "OFICIO", hint: "Correspondência externa oficial emitida entre órgãos públicos", explanation: "O ofício obedece às normas rígidas do Manual de Redação da Presidência." },
+              { id: "ft_port_3", word: "CLAREZA", hint: "Atributo que permite imediata compreensão pelo leitor", explanation: "A clareza na redação técnica previne ambiguidades operacionais." },
+              { id: "ft_port_4", word: "SINTAXE", hint: "Estudo das regras de relação e concordância entre palavras", explanation: "O domínio da sintaxe assegura correção gramatical na comunicação corporativa." },
+              { id: "ft_port_5", word: "CONCISAO", hint: "Transmitir o máximo de ideias com o mínimo de palavras", explanation: "A concisão otimiza o tempo de leitura dos despachos institucionais." },
+            ],
+          };
+        } else {
+          fallbackData = {
+            terms: [
+              { id: "ft_adm_1", word: "EFICACIA", hint: "Atingir com sucesso os alvos e metas traçados pelo plano", explanation: "Eficácia foca nos resultados concretos atingidos pela organização." },
+              { id: "ft_adm_2", word: "OBJETIVO", hint: "Alvo estratégico delimitado que orienta as ações da equipe", explanation: "Na APO de Peter Drucker, objetivos claros mobilizam a energia coletiva." },
+              { id: "ft_adm_3", word: "NORMAS", hint: "Regulamentos formais prescritos que asseguram previsibilidade", explanation: "Normas escritas conferem segurança jurídica e continuidade institucional." },
+              { id: "ft_adm_4", word: "SINERGIA", hint: "O todo organizacional que supera a mera soma das partes", explanation: "A cooperação interdepartamental gera resultados sinérgicos superiores." },
+              { id: "ft_adm_5", word: "LIDER", hint: "Condutor que orienta, motiva e engaja pessoas rumo à visão", explanation: "A liderança transformacional inspira a inovação contínua." },
+            ],
+          };
+        }
       } else if (gameType === "math_problems") {
-        fallbackData = {
-          problems: [
-            { id: "fmp_1", equation: "Custo Fixo = R$ 12.000, Preço = R$ 80, Custo Variável = R$ 50. Ponto de Equilíbrio em unidades?", options: [300, 400, 500, 600], correctAnswer: 400, type: "Financeira", explanation: "MCU = 80 - 50 = R$ 30. PE = 12.000 / 30 = 400 unidades." },
-            { id: "fmp_2", equation: "Um capital de R$ 5.000 a juros simples de 2% ao mês durante 6 meses renderá de juros:", options: [500, 600, 720, 800], correctAnswer: 600, type: "Financeira", explanation: "J = 5.000 * 0,02 * 6 = R$ 600." },
-            { id: "fmp_3", equation: "Receita R(x) = 25x e Custo C(x) = 15x + 800. Para qual quantidade o lucro é nulo?", options: [60, 70, 80, 100], correctAnswer: 80, type: "Função", explanation: "25x = 15x + 800 => 10x = 800 => x = 80." },
-          ],
-        };
+        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+          fallbackData = {
+            problems: [
+              { id: "fmp_fin_1", equation: "Custo Fixo = R$ 15.000, Preço = R$ 100, Custo Variável = R$ 60. Qual o Ponto de Equilíbrio em unidades?", options: [250, 300, 375, 400], correctAnswer: 375, type: "Financeira", explanation: "MCU = 100 - 60 = R$ 40. PE = 15.000 ÷ 40 = 375 unidades." },
+              { id: "fmp_fin_2", equation: "Um capital de R$ 4.000 aplicado a juros simples de 3% ao mês durante 5 meses renderá de juros:", options: [500, 600, 650, 700], correctAnswer: 600, type: "Financeira", explanation: "J = 4.000 × 0,03 × 5 = R$ 600." },
+              { id: "fmp_fin_3", equation: "Ativo Circulante = R$ 85.000 e Passivo Circulante = R$ 55.000. Qual o Capital Circulante Líquido (CCL)?", options: [25000, 30000, 35000, 40000], correctAnswer: 30000, type: "Financeira", explanation: "CCL = AC - PC = 85.000 - 55.000 = R$ 30.000." },
+            ],
+          };
+        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+          fallbackData = {
+            problems: [
+              { id: "fmp_log_1", equation: "Consumo diário = 20 peças. Lead time do fornecedor = 5 dias. Margem de segurança de 50%. Estoque de segurança = ?", options: [30, 40, 50, 60], correctAnswer: 50, type: "Função", explanation: "Consumo no lead time = 20 × 5 = 100 peças. Margem de 50% = 100 × 0,50 = 50 peças." },
+              { id: "fmp_log_2", equation: "Um almoxarifado possui 500 itens cadastrados. Pela Curva ABC, quantos itens são da Classe A (20%)?", options: [50, 80, 100, 150], correctAnswer: 100, type: "Porcentagem", explanation: "20% de 500 itens = 0,20 × 500 = 100 itens vitais." },
+            ],
+          };
+        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+          fallbackData = {
+            problems: [
+              { id: "fmp_inf_1", equation: "Um pen-drive possui 16 GB livres. Sabendo que cada arquivo de vídeo ocupa 500 MB, quantos vídeos cabem?", options: [24, 28, 32, 36], correctAnswer: 32, type: "Computacional", explanation: "16 GB = 16.000 MB. 16.000 ÷ 500 = 32 vídeos." },
+              { id: "fmp_inf_2", equation: "Uma tabela SQL tinha 1.200 linhas. Foram inseridos 20% novos registros e apagados 40. Qual o total final?", options: [1360, 1400, 1440, 1480], correctAnswer: 1400, type: "Computacional", explanation: "1.200 + (0,20 × 1.200) - 40 = 1.200 + 240 - 40 = 1.400 linhas." },
+            ],
+          };
+        } else {
+          fallbackData = {
+            problems: [
+              { id: "fmp_adm_1", equation: "Uma equipe com 8 analistas produz 320 relatórios técnicos por mês. Qual a produtividade média por analista?", options: [30, 40, 45, 50], correctAnswer: 40, type: "Função", explanation: "320 relatórios ÷ 8 analistas = 40 relatórios por analista." },
+              { id: "fmp_adm_2", equation: "Meta de atender 1.200 estudantes; atendidos 1.440. Qual o percentual de alcance da meta na APO?", options: [110, 115, 120, 125], correctAnswer: 120, type: "Porcentagem", explanation: "(1.440 ÷ 1.200) × 100 = 120% da meta." },
+            ],
+          };
+        }
       } else {
-        fallbackData = {
-          challenges: [
-            { id: "flc_1", title: "Dedução Lógica", instruction: "Identifique a premissa válida:", question: "Se todos os gerentes planejam e João é gerente, logo:", options: ["João planeja", "João não planeja", "Planejar impede gerenciar", "João é operário"], correctAnswer: "João planeja", explanation: "Silogismo clássico com conclusão direta." },
-            { id: "flc_2", title: "Regra de Precedência", instruction: "Qual etapa antecede a execução no PDCA?", question: "No ciclo de melhoria contínua, a etapa preliminar é:", options: ["Planejamento (Plan)", "Checagem (Check)", "Ação corretiva (Act)", "Venda final"], correctAnswer: "Planejamento (Plan)", explanation: "O ciclo inicia obrigatoriamente com o Planejamento." },
-          ],
-        };
+        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+          fallbackData = {
+            challenges: [
+              { id: "flc_fin_1", title: "Trade-off Financeiro", instruction: "Avalie a melhor decisão de alocação de recursos:", question: "Se o custo de oportunidade é 12% ao ano e um projeto garante retorno de 15% ao ano com mesmo risco, a decisão prudente é:", options: ["Aprovar o projeto, pois seu retorno supera o custo de oportunidade", "Rejeitar o projeto imediatamente sem justificativa", "Investir em ativos com taxa zero de rentabilidade", "Tomar empréstimos a 25% a.a. para financiar"], correctAnswer: "Aprovar o projeto, pois seu retorno supera o custo de oportunidade", explanation: "Quando a TIR supera o Custo de Oportunidade, o projeto agrega valor aos acionistas." },
+            ],
+          };
+        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+          fallbackData = {
+            challenges: [
+              { id: "flc_log_1", title: "Escolha do Modal", instruction: "Determine a rota logística mais eficiente:", question: "Para transportar 800 toneladas de carga a granel do interior ao porto com menor custo por tonelada, o modal indicado é:", options: ["Ferroviário", "Aéreo de carga", "Rodoviário por motos", "Dutos de ar comprimido"], correctAnswer: "Ferroviário", explanation: "O modal ferroviário é economicamente imbatível para grandes tonelagens e distâncias médias a longas." },
+            ],
+          };
+        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+          fallbackData = {
+            challenges: [
+              { id: "flc_inf_1", title: "Lógica Booleana", instruction: "Avalie a expressão condicional de aprovação:", question: "Se a regra é (Nota >= 60) E (Presença >= 75%), um aluno com Nota 80 e Presença 70% está:", options: ["Reprovado por presença", "Aprovado com louvor", "Dispensado das aulas", "Com nota cancelada"], correctAnswer: "Reprovado por presença", explanation: "No operador E (AND), ambas as condições devem ser satisfeitas simultaneamente." },
+            ],
+          };
+        } else if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação") || s.includes("comunicação")) {
+          fallbackData = {
+            challenges: [
+              { id: "flc_port_1", title: "Pronomes de Tratamento", instruction: "Identifique a concordância gramaticalmente correta:", question: "Ao se dirigir a um Reitor do IFES ('Vossa Magnificência'), os pronomes possessivos devem ser flexionados em:", options: ["Terceira pessoa ('sua autoridade', 'seu parecer')", "Segunda pessoa ('vossa autoridade', 'vosso parecer')", "Primeira pessoa do plural ('nossa autoridade')", "Sem flexão gramatical"], correctAnswer: "Terceira pessoa ('sua autoridade', 'seu parecer')", explanation: "Os pronomes de tratamento se referem à 2ª pessoa do discurso, mas exigem formalmente verbos e pronomes em 3ª pessoa." },
+            ],
+          };
+        } else {
+          fallbackData = {
+            challenges: [
+              { id: "flc_adm_1", title: "Cadeia de Comando", instruction: "Analise a linha hierárquica linear:", question: "Se o Diretor Geral delega para o Coordenador, e o Coordenador orienta o Técnico, quem responde formalmente pelas ações do Técnico?", options: ["O Coordenador direto do setor", "Apenas o Diretor Geral", "O fornecedor externo", "Ninguém formalmente"], correctAnswer: "O Coordenador direto do setor", explanation: "Na hierarquia linear de Fayol, a autoridade e responsabilidade fluem diretamente pelo supervisor imediato." },
+            ],
+          };
+        }
       }
 
       return res.json({
         success: true,
-        source: "curricular_fallback",
+        source: "subject_aware_fallback",
         gameType,
         subject,
         data: fallbackData,
@@ -1825,11 +1967,19 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
 
+    let clientClosed = false;
+    req.on("close", () => {
+      clientClosed = true;
+    });
+
     // Verificar limite diário no servidor se paywall estiver ativo
     const quotaCheck = checkAndIncrementLuminaQuota(userId, isPro, false); // Por padrão flags.PAYWALL_ENABLED é false
     if (!quotaCheck.allowed) {
-      res.write(`data: ${JSON.stringify({ error: "daily_limit_reached", limit: quotaCheck.limit })}\n\n`);
-      return res.end();
+      if (!clientClosed && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ error: "daily_limit_reached", limit: quotaCheck.limit })}\n\n`);
+        res.end();
+      }
+      return;
     }
 
     const userText = message.trim();
@@ -1871,6 +2021,7 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
 
     if (ai) {
       for (const modelName of candidateModels) {
+        if (clientClosed) break;
         try {
           const responseStream = await ai.models.generateContentStream({
             model: modelName,
@@ -1882,6 +2033,7 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
           });
 
           for await (const chunk of responseStream) {
+            if (clientClosed || res.writableEnded) break;
             const chunkText = chunk.text || chunk.candidates?.[0]?.content?.parts?.[0]?.text;
             if (chunkText) {
               res.write(`data: ${JSON.stringify({ chunk: chunkText })}\n\n`);
@@ -1891,24 +2043,28 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
           streamSucceeded = true;
           break;
         } catch (modelErr: any) {
+          if (clientClosed || modelErr?.name === "AbortError") break;
           console.warn(`Tentativa com modelo ${modelName} falhou:`, modelErr?.status || modelErr?.message);
         }
       }
     }
 
     // Se nenhum modelo externo respondeu (ex: demanda 503), gera fallback estruturado em stream
-    if (!streamSucceeded) {
+    if (!streamSucceeded && !clientClosed && !res.writableEnded) {
       const fallbackReply = generatePedagogicalFallbackResponse(userText, courseName, language, plainLanguage);
       const words = fallbackReply.split(" ");
       for (let i = 0; i < words.length; i += 3) {
+        if (clientClosed || res.writableEnded) break;
         const slice = words.slice(i, i + 3).join(" ") + " ";
         res.write(`data: ${JSON.stringify({ chunk: slice })}\n\n`);
         await new Promise((r) => setTimeout(r, 40));
       }
     }
 
-    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-    res.end();
+    if (!clientClosed && !res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    }
   });
 
   // ROTA SÍNCRONA TRADICIONAL DA LUMINA IA (com fallback transparente e retry)

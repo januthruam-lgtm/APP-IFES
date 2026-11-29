@@ -11,6 +11,7 @@ interface CenarioMundoCidadeProps {
   construcaoEmEvolucao: string | null;
   saldoMoedas: number;
   onConstruir: (monumentoId: string) => void;
+  isFullScreen?: boolean;
 }
 
 export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
@@ -19,17 +20,28 @@ export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
   construcaoEmEvolucao,
   saldoMoedas,
   onConstruir,
+  isFullScreen = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className="relative w-full rounded-3xl overflow-hidden shadow-2xl border-2 sm:border-3 border-amber-500/40 bg-slate-950 select-none group">
-      {/* Viewport Panorâmico do Cenário da Cidade com Proporção Otimizada */}
+    <div
+      className={`relative w-full overflow-hidden select-none group ${
+        isFullScreen
+          ? "h-full flex-1 rounded-none border-none shadow-none bg-slate-950 flex items-center justify-center"
+          : "rounded-3xl shadow-2xl border-2 sm:border-3 border-amber-500/40 bg-slate-950"
+      }`}
+    >
+      {/* Viewport do Cenário da Cidade: Em tela cheia expande 100%, em modo padrão mantém proporção 16:9 */}
       <div
         ref={containerRef}
-        className="relative w-full aspect-[16/10] sm:aspect-[16/9] min-h-[480px] sm:min-h-[580px] md:min-h-[640px] max-h-[760px] overflow-hidden"
+        className={`relative w-full overflow-hidden ${
+          isFullScreen
+            ? "h-full min-h-[500px]"
+            : "aspect-[16/10] sm:aspect-[16/9] min-h-[380px] sm:min-h-[480px] lg:min-h-[540px] max-h-[720px]"
+        }`}
       >
-        {/* 1. Imagem Panorâmica de Fundo de Alta Fidelidade */}
+        {/* 1. Imagem Panorâmica de Fundo de Alta Resolução da Ilha/Vila */}
         <img
           src={cidade.cenarioImg}
           alt={cidade.cenarioAlt}
@@ -37,12 +49,12 @@ export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
           draggable={false}
         />
 
-        {/* 2. Efeitos Atmosféricos, Iluminação Solar e Profundidade */}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/35 pointer-events-none" />
+        {/* 2. Efeitos Atmosféricos, Gradientes de Céu e Profundidade */}
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/40 pointer-events-none" />
         <div className="absolute inset-0 bg-amber-500/5 mix-blend-overlay pointer-events-none" />
 
-        {/* Nuvens Animadas Sutis no Céu Superior */}
-        <div className="absolute top-3 left-0 right-0 h-16 pointer-events-none opacity-40 overflow-hidden">
+        {/* Nuvens Animadas Flutuando Suavemente no Céu */}
+        <div className="absolute top-2 left-0 right-0 h-16 pointer-events-none opacity-45 overflow-hidden">
           <div className="w-[200%] h-full flex items-center justify-around animate-pulse">
             <span className="text-3xl filter blur-xs">☁️</span>
             <span className="text-2xl filter blur-xs">☁️</span>
@@ -51,7 +63,7 @@ export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
         </div>
 
         {/* 3. Renderização dos Monumentos Integrados Diretamente na Paisagem */}
-        {/* Prioridade total nas construções: tamanho ampliado, sem cards, com botões compactos na base */}
+        {/* Cada monumento tem o Botão Circular com Ícone de Martelo e Serrote */}
         {cidade.monumentos.map((monumento) => {
           const nivelAtual = Math.max(1, construcoesNiveis[monumento.id] || 1);
           const proximoEstagio = nivelAtual + 1;
@@ -69,7 +81,7 @@ export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
               }}
               className="absolute flex flex-col items-center transition-transform duration-200 pointer-events-auto"
             >
-              {/* O Monumento em Si: Visão Completa e Desobstruída */}
+              {/* O Monumento: Visão Limpa e Desobstruída */}
               <div className="relative">
                 <MonumentoVisual
                   monumento={monumento}
@@ -83,7 +95,7 @@ export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
                 )}
               </div>
 
-              {/* Botão de Construção Compacto Posicionado Logo Abaixo da Base do Monumento */}
+              {/* Botão de Construção Circular Exclusivo com Martelo e Serrote */}
               <BotaoConstruirMonumento
                 monumento={monumento}
                 nivelAtual={nivelAtual}
@@ -95,13 +107,6 @@ export const CenarioMundoCidade: React.FC<CenarioMundoCidadeProps> = ({
             </div>
           );
         })}
-
-        {/* Dica de Toque Discreta no Rodapé da Tela */}
-        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none z-10">
-          <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/70 backdrop-blur-xs border border-slate-700/50 text-[9px] sm:text-[10px] font-bold text-slate-300 shadow-md">
-            <span>Toque no botão abaixo de cada monumento para evoluir sua cidade</span>
-          </div>
-        </div>
       </div>
     </div>
   );

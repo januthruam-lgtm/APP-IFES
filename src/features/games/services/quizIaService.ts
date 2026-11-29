@@ -200,10 +200,13 @@ export async function generateUnprecedentedQuizQuestions(params: {
   // 2. Extrair contexto real dos conteúdos das matérias do IFES
   const context = academicContext || getAcademicContextForSubject(subject).referenceSummary;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/quiz/generate-questions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         subject,
         topic,
@@ -251,14 +254,20 @@ export async function generateUnprecedentedQuizQuestions(params: {
       questions: filteredQuestions,
     };
   } catch (err: any) {
-    console.error("[QuizIAService] Erro ao gerar perguntas inéditas:", err);
+    if (err?.name !== "AbortError") {
+      console.error("[QuizIAService] Erro ao gerar perguntas inéditas:", err);
+    }
     return {
       success: false,
       questions: [],
       error:
-        err?.message ||
-        `Não foi possível gerar novas perguntas de ${subject} neste momento. Verifique a conexão e tente novamente.`,
+        err?.name === "AbortError"
+          ? `A geração de perguntas de ${subject} demorou mais do que o esperado. Tente novamente em instantes.`
+          : err?.message ||
+            `Não foi possível gerar novas perguntas de ${subject} neste momento. Verifique a conexão e tente novamente.`,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

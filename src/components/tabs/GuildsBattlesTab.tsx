@@ -743,8 +743,8 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
 
       {/* CREATE TEAM MODAL */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-5 shadow-2xl animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 sm:p-8 max-w-md w-full my-auto max-h-[92dvh] overflow-y-auto space-y-5 shadow-2xl animate-in zoom-in-95">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-[var(--app-text)]">Criar Nova Equipe</h3>
               <button

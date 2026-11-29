@@ -73,10 +73,10 @@ export class ScreenErrorBoundary extends Component<Props, State> {
     const errorDetails = `Brain Studio Screen Error Log\nTela: ${this.props.screenName || "Geral"}\nData: ${new Date().toISOString()}\nErro: ${
       this.state.error?.message || "Desconhecido"
     }\nStack: ${this.state.error?.stack || "N/A"}`;
-    navigator.clipboard.writeText(errorDetails).then(() => {
+    navigator.clipboard?.writeText(errorDetails).then(() => {
       this.setState({ copied: true });
       setTimeout(() => this.setState({ copied: false }), 2500);
-    });
+    }).catch(() => {});
   };
 
   private handleReport = () => {

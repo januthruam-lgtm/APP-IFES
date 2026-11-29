@@ -375,7 +375,7 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto flex flex-col h-[calc(100vh-80px)] space-y-4">
+    <div className="p-3 sm:p-6 w-full max-w-5xl mx-auto flex flex-col min-h-[520px] space-y-3 sm:space-y-4 flex-1">
       {/* Top Banner Card: Tutora Lumina, Controles de Nível & Memória */}
       <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -499,7 +499,7 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
 
       {/* Messages Scroll Area */}
       <div
-        className="flex-1 bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-4 sm:p-6 overflow-y-auto space-y-4 shadow-xs"
+        className="flex-1 min-h-0 min-h-[260px] bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-4 sm:p-6 overflow-y-auto custom-scrollbar space-y-4 shadow-xs"
         role="log"
         aria-live="polite"
         aria-label="Histórico de mensagens com a tutora Lumina"

@@ -10,7 +10,8 @@ import { JogoTab } from "./components/tabs/canonical/JogoTab";
 import { PerfilTab } from "./components/tabs/canonical/PerfilTab";
 import { ColecaoCanonicalTab } from "./components/tabs/canonical/ColecaoCanonicalTab";
 import { GamesHub } from "./features/games/components/GamesHub";
-import { IfesLiveEventsHub } from "./features/events/components/IfesLiveEventsHub";
+import { EventosCanonicalTab } from "./components/tabs/canonical/EventosCanonicalTab";
+import { PetCarePage } from "./features/gamificacao/components/PetCarePage";
 import { Header } from "./components/Header";
 import { AuthModal } from "./components/AuthModal";
 import { LessonModal } from "./components/LessonModal";
@@ -78,7 +79,7 @@ import {
   deleteTrackFromIndexedDB,
 } from "./utils/indexedDB";
 import { excludeCourse } from "./utils/courseTombstones";
-import { loadSavedTheme, applyThemeToDOM, saveTheme } from "./utils/themeManager";
+import { loadSavedTheme, applyThemeToDOM, saveTheme, alternarTema, getTemaAtual, TemaTipo } from "./utils/themeManager";
 import { saveUserProfileToFirestore, getUserProfileFromFirestore, auth } from "./lib/firebase";
 import { desconectarUsuario, monitorarEstadoAutenticacao } from "./services/authService";
 import { sanitizeUserStreak, getSaoPauloDateString } from "./utils/streakCalculator";
@@ -89,11 +90,19 @@ import { FEATURES } from "./config/features";
 import { calculateLevelFromXp } from "./features/progression/levelSystem";
 import { addEventPoints } from "./features/events/services/eventService";
 import { movimentarMoedas, OrigemLancamento } from "./features/economia/services/extratoService";
+import { registrarGastoElegivel } from "./features/economia/services/fidelidadeService";
 import { contarNaoLidas } from "./features/notificacoes/services/notificacoesService";
 
 export default function App() {
   // Theme state with Paper & Focus default
   const [currentTheme, setCurrentTheme] = useState<CustomThemeColors>(() => loadSavedTheme());
+  const [themeMode, setThemeMode] = useState<TemaTipo>(() => getTemaAtual());
+
+  const handleToggleTheme = () => {
+    const next = alternarTema();
+    setThemeMode(next);
+    setCurrentTheme(loadSavedTheme());
+  };
 
   useEffect(() => {
     applyThemeToDOM(currentTheme);
@@ -238,64 +247,136 @@ export default function App() {
   };
 
   const handleNavigate = useCallback((target: string, subView?: string) => {
-    if (target === "inicio" || target === "dashboard") {
+    const cleanTarget = (target || "inicio").toLowerCase();
+
+    if (cleanTarget === "inicio" || cleanTarget === "dashboard") {
       setCanonicalTab("inicio");
-      setCanonicalSubView(undefined);
+      setCanonicalSubView(subView);
       setCurrentTab("dashboard");
+    } else if (cleanTarget === "lumina") {
+      setCanonicalTab("lumina");
+      setCanonicalSubView(subView);
+      setCurrentTab("lumina");
+    } else if (cleanTarget === "simulados") {
+      setCanonicalTab("games");
+      setCanonicalSubView("quiz_battle");
+      setCurrentTab("games");
     } else if (
       [
         "estudar",
         "sequence",
         "tasks",
+        "tarefas",
         "agenda",
         "flashcards",
-        "simulados",
         "study_methods",
+        "metodos",
         "library",
+        "biblioteca",
         "dictionary",
+        "dicionario",
         "study_room",
+        "sala_virtual",
+        "sala-virtual",
         "ifes",
-      ].includes(target)
+        "ava",
+        "materias",
+        "disciplinas",
+        "atividades",
+        "avaliacoes",
+        "desempenho",
+        "excluidos",
+      ].includes(cleanTarget)
     ) {
+      const subMap: Record<string, string | undefined> = {
+        estudar: subView,
+        sequence: "materias",
+        disciplinas: "materias",
+        materias: "materias",
+        tasks: "tarefas",
+        tarefas: "tarefas",
+        study_methods: "metodos",
+        metodos: "metodos",
+        library: "biblioteca",
+        biblioteca: "biblioteca",
+        dictionary: "dicionario",
+        dicionario: "dicionario",
+        study_room: "sala_virtual",
+        "sala-virtual": "sala_virtual",
+        sala_virtual: "sala_virtual",
+        ava: "ifes",
+        ifes: "ifes",
+      };
       setCanonicalTab("estudar");
-      setCanonicalSubView(target === "estudar" ? subView : target);
-      setCurrentTab(target as TabId);
-    } else if (target === "games" || target === "jogo" || target === "minigames") {
+      setCanonicalSubView(subMap[cleanTarget] ?? cleanTarget);
+      setCurrentTab(cleanTarget === "estudar" ? "sequence" : (cleanTarget as TabId));
+    } else if (
+      cleanTarget === "pet" ||
+      cleanTarget === "mascote" ||
+      ((cleanTarget === "games" || cleanTarget === "jogo" || cleanTarget === "minigames") &&
+        (subView === "pet" || subView === "mascote"))
+    ) {
+      setCanonicalTab("pet");
+      setCanonicalSubView(subView === "pet" || subView === "mascote" ? undefined : subView);
+      setCurrentTab("games");
+    } else if (cleanTarget === "teams" || cleanTarget === "equipes") {
+      setCanonicalTab("games");
+      setCanonicalSubView("equipes");
+      setCurrentTab("games");
+    } else if (cleanTarget === "games" || cleanTarget === "jogo" || cleanTarget === "minigames") {
       setCanonicalTab("games");
       setCanonicalSubView(subView);
       setCurrentTab("games");
-    } else if (target === "cidades" || target === "cidade" || target === "construcoes") {
+    } else if (cleanTarget === "cidades" || cleanTarget === "cidade" || cleanTarget === "construcoes") {
       setCanonicalTab("cidades");
-      setCanonicalSubView(subView);
+      setCanonicalSubView(cleanTarget === "construcoes" ? "construcoes" : subView);
       setCurrentTab("cidade");
-    } else if (target === "eventos" || target === "live" || target === "torneios" || target === "temporada") {
+    } else if (cleanTarget === "eventos" || cleanTarget === "live" || cleanTarget === "torneios" || cleanTarget === "temporada") {
       setCanonicalTab("eventos");
-      setCanonicalSubView(subView);
+      setCanonicalSubView(cleanTarget === "eventos" ? subView : cleanTarget);
       setCurrentTab("games");
-    } else if (target === "colecao" || target === "album" || target === "trocas" || target === "baus" || target === "cartas") {
+    } else if (cleanTarget === "colecao" || cleanTarget === "album" || cleanTarget === "trocas" || cleanTarget === "baus" || cleanTarget === "cartas") {
       setCanonicalTab("colecao");
-      setCanonicalSubView(subView);
+      setCanonicalSubView(
+        cleanTarget === "trocas" || cleanTarget === "baus" || cleanTarget === "album"
+          ? cleanTarget
+          : subView
+      );
       setCurrentTab("store");
     } else if (
-      target === "perfil" ||
-      target === "settings" ||
-      target === "carteira" ||
-      target === "extrato" ||
-      target === "loja" ||
-      target === "store" ||
-      target === "fidelidade" ||
-      target === "pet" ||
-      target === "teams"
+      [
+        "perfil",
+        "settings",
+        "config",
+        "configuracoes",
+        "carteira",
+        "extrato",
+        "loja",
+        "store",
+        "fidelidade",
+        "conta",
+        "acessibilidade",
+        "notificacoes",
+        "instituicao",
+        "planos",
+        "privacidade",
+        "ajuda",
+        "sobre",
+      ].includes(cleanTarget)
     ) {
+      const perfilSubMap: Record<string, string | undefined> = {
+        perfil: subView,
+        carteira: "extrato",
+        extrato: "extrato",
+        store: "loja",
+        loja: "loja",
+        settings: "config",
+        configuracoes: "config",
+        ajuda: "sobre",
+      };
       setCanonicalTab("perfil");
-      setCanonicalSubView(
-        target === "carteira" || target === "extrato" ? "extrato" : subView
-      );
+      setCanonicalSubView(perfilSubMap[cleanTarget] ?? cleanTarget);
       setCurrentTab("settings");
-    } else if (target === "lumina") {
-      setCanonicalTab("estudar");
-      setCanonicalSubView("lumina");
-      setCurrentTab("lumina");
     } else {
       setCanonicalTab("inicio");
       setCanonicalSubView(undefined);
@@ -303,6 +384,58 @@ export default function App() {
     }
     stopSpeaking();
   }, []);
+
+  const handleNavigateRoute = useCallback(
+    (route: string) => {
+      const parts = (route || "/inicio").replace(/^\//, "").split("/").filter(Boolean);
+      const root = (parts[0] || "inicio").toLowerCase();
+      const seg1 = parts[1]?.toLowerCase();
+      const seg2 = parts[2]?.toLowerCase();
+
+      if (root === "inicio") {
+        handleNavigate("inicio", seg1);
+      } else if (root === "lumina") {
+        handleNavigate("lumina");
+      } else if (root === "pet") {
+        handleNavigate("pet", seg1);
+      } else if (root === "cidades") {
+        handleNavigate("cidades", seg1);
+      } else if (root === "estudar") {
+        const subMap: Record<string, string> = {
+          disciplinas: "materias",
+          "sala-virtual": "sala_virtual",
+          ava: "ifes",
+          sistemas: "ifes",
+          cursos: "materias",
+          "quiz-arquivo": "metodos",
+        };
+        handleNavigate("estudar", seg1 ? (subMap[seg1] || seg1) : undefined);
+      } else if (root === "games" || root === "jogo") {
+        if (seg1 === "loja") handleNavigate("perfil", "loja");
+        else if (seg1 === "fidelidade") handleNavigate("perfil", "fidelidade");
+        else if (seg1 === "carteira") handleNavigate("perfil", "extrato");
+        else if (seg1 === "vilas") handleNavigate("cidades");
+        else handleNavigate("games", seg1);
+      } else if (root === "eventos") {
+        handleNavigate("eventos", seg1);
+      } else if (root === "colecao") {
+        handleNavigate("colecao", seg1);
+      } else if (root === "perfil") {
+        if (seg2 === "acessibilidade" || seg1 === "acessibilidade") {
+          handleNavigate("perfil", "acessibilidade");
+        } else if (seg1 === "configuracoes") {
+          handleNavigate("perfil", "config");
+        } else if (seg1 === "ajuda") {
+          handleNavigate("perfil", "sobre");
+        } else {
+          handleNavigate("perfil", seg1);
+        }
+      } else {
+        handleNavigate(root, seg1);
+      }
+    },
+    [handleNavigate]
+  );
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(() => {
     try {
       const isLoggedIn = localStorage.getItem("brain_studio_is_logged_in") === "true";
@@ -755,6 +888,27 @@ export default function App() {
       }
     }
 
+    // Registra gasto elegível no Clube de Fidelidade e credita Cashback no Cofre
+    if (cost > 0) {
+      try {
+        const resFidelidade = await registrarGastoElegivel(userUid, cost, origem, refId);
+        if (resFidelidade && resFidelidade.cashbackNoCofre > 0) {
+          window.dispatchEvent(
+            new CustomEvent("app:show-snackbar", {
+              detail: {
+                message: `🪙 +${resFidelidade.cashbackNoCofre} ${
+                  resFidelidade.cashbackNoCofre === 1 ? "moeda acumulada" : "moedas acumuladas"
+                } no Cofre de Retorno (Cashback)!`,
+                type: "success",
+              },
+            })
+          );
+        }
+      } catch (err) {
+        console.warn("Aviso ao registrar fidelidade:", err);
+      }
+    }
+
     return true;
   };
 
@@ -879,8 +1033,8 @@ export default function App() {
       return updated;
     });
 
-    const userUid = user.id || user.uid || user.email || user.ifesAccount?.matricula || "januthruam@gmail.com";
-    if (userUid && newPet.name) {
+    const userUid = user.id || user.uid || user.email || user.ifesAccount?.matricula || "local_user";
+    if (userUid && userUid !== "local_user" && newPet.name) {
       renameUserPet(userUid, newPet.name).catch((err) => {
         console.warn("[App] Aviso ao salvar nome do pet no Firestore:", err);
       });
@@ -1086,8 +1240,8 @@ export default function App() {
   // Restauração transparente a partir da nuvem Firestore (se disponível)
   useEffect(() => {
     const restoreFromCloud = async () => {
-      const uid = user.id || user.uid || user.email || "januthruam@gmail.com";
-      if (uid && uid !== "estudante@ifes.edu.br") {
+      const uid = user.id || user.uid || user.email;
+      if (uid && uid !== "estudante@ifes.edu.br" && uid !== "local_user") {
         try {
           const remoteProfile = await getUserProfileFromFirestore(uid);
           if (remoteProfile) {
@@ -1282,7 +1436,7 @@ export default function App() {
   return (
     <div
       id="app-body"
-      className="h-screen flex font-sans overflow-hidden transition-colors duration-300 bg-[var(--app-bg)] text-[var(--app-text)]"
+      className="h-screen h-[100dvh] w-full flex flex-col font-sans overflow-hidden transition-colors duration-300 bg-[var(--app-bg)] text-[var(--app-text)]"
     >
       {/* Authentication Modal */}
       <AuthModal isOpen={isAuthOpen} onLogin={handleLogin} />
@@ -1400,12 +1554,27 @@ export default function App() {
         }}
         onOpenSettings={() => {
           setCanonicalTab("perfil");
+          setCanonicalSubView("config");
         }}
         onOpenAccessibility={() => setIsAccessibilityOpen(true)}
+        onOpenProfileSettings={() => setIsProfileSettingsOpen(true)}
+        onOpenAvaConnect={() => setIsAvaConnectOpen(true)}
+        onOpenOnlineUsers={() => setIsOnlineUsersOpen(true)}
+        onlineCount={onlineCount}
+        onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
+        onOpenNotificationSettings={() => setIsNotificationModalOpen(true)}
+        onRechargeEnergy={() => {
+          setCanonicalTab("perfil");
+          setCanonicalSubView("loja");
+        }}
+        onToggleTheme={handleToggleTheme}
+        themeMode={themeMode}
+        isOnline={isOnline}
         onNavigateToItem={(item) => {
           setCanonicalTab(item.tab);
           setCanonicalSubView(item.subView);
         }}
+        onNavigateRoute={handleNavigateRoute}
       >
         {/* Card de Confirmação Rápida de Instituição para Alunos do IFES (Fase 7) */}
         {FEATURES.multiInstituicao && precisaConfirmarInstituicao(user) && (
@@ -1419,6 +1588,7 @@ export default function App() {
               }}
               onTrocarInstituicao={() => {
                 setCanonicalTab("perfil");
+                setCanonicalSubView("instituicao");
               }}
             />
           </div>
@@ -1437,6 +1607,7 @@ export default function App() {
               courses={courses}
               currentCourse={currentCourse}
               modules={modules}
+              initialSubView={canonicalSubView}
               onNavigate={handleNavigate}
               onOpenActiveLesson={() => {
                 const active = modules.find((m) => m.status === "active") || modules[0];
@@ -1483,6 +1654,28 @@ export default function App() {
           </ScreenErrorBoundary>
         )}
 
+        {canonicalTab === "lumina" && (
+          <ScreenErrorBoundary
+            screenName="Lumina IA"
+            onNavigateHome={() => {
+              setCanonicalTab("inicio");
+              setCanonicalSubView(undefined);
+            }}
+          >
+            <LuminaCanonicalTab
+              user={user}
+              voiceEnabled={voiceEnabled}
+              onToggleVoice={() => setVoiceEnabled((v) => !v)}
+              onRewardXp={handleRewardXp}
+              courses={courses}
+              onNavigateToGames={() => {
+                setCanonicalTab("games");
+                setCanonicalSubView("quiz_battle");
+              }}
+            />
+          </ScreenErrorBoundary>
+        )}
+
         {(canonicalTab === "games" || (canonicalTab as any) === "jogo") && (
           <ScreenErrorBoundary
             screenName="Games"
@@ -1496,10 +1689,37 @@ export default function App() {
               initialSubView={canonicalSubView}
               onRewardCoins={handleRewardCoins}
               onRewardXp={handleRewardXp}
+              onConsumeEnergy={handleConsumeEnergy}
+              onAddEnergy={handleAddEnergy}
+              onUpdateUserTeam={handleUpdateUserTeam}
+              onOpenPrivateChatWithMember={handleOpenPrivateChatWithMember}
               onNavigateToWallet={() => {
                 setCanonicalTab("perfil");
                 setCanonicalSubView("extrato");
               }}
+              onNavigateToPet={() => {
+                setCanonicalTab("pet");
+                setCanonicalSubView(undefined);
+              }}
+            />
+          </ScreenErrorBoundary>
+        )}
+
+        {canonicalTab === "pet" && (
+          <ScreenErrorBoundary
+            screenName="Mascote"
+            onNavigateHome={() => {
+              setCanonicalTab("inicio");
+              setCanonicalSubView(undefined);
+            }}
+          >
+            <PetCarePage
+              user={user}
+              initialSubView={canonicalSubView}
+              onUpdatePet={handleUpdatePet}
+              onConsumeCoins={handleConsumeCoins}
+              onRewardXp={handleRewardXp}
+              onNavigate={handleNavigate}
             />
           </ScreenErrorBoundary>
         )}
@@ -1514,6 +1734,8 @@ export default function App() {
           >
             <CidadeDoConhecimentoTab
               user={user}
+              subView={canonicalSubView}
+              onClearSubView={() => setCanonicalSubView(undefined)}
               onRewardCoins={handleRewardCoins}
               onRewardXp={handleRewardXp}
               onConsumeCoins={handleConsumeCoins}
@@ -1529,12 +1751,23 @@ export default function App() {
               setCanonicalSubView(undefined);
             }}
           >
-            <IfesLiveEventsHub
+            <EventosCanonicalTab
+              user={user}
+              initialSubView={canonicalSubView}
               onRewardCoins={handleRewardCoins}
               onRewardXp={handleRewardXp}
-              onNavigateToGames={() => setCanonicalTab("games")}
-              onNavigateToCity={() => setCanonicalTab("cidades")}
-              onOpenAlbum={() => setCanonicalTab("colecao")}
+              onNavigateToGames={(sub) => {
+                setCanonicalTab("games");
+                setCanonicalSubView(sub);
+              }}
+              onNavigateToCity={() => {
+                setCanonicalTab("cidades");
+                setCanonicalSubView(undefined);
+              }}
+              onOpenAlbum={() => {
+                setCanonicalTab("colecao");
+                setCanonicalSubView("album");
+              }}
             />
           </ScreenErrorBoundary>
         )}
@@ -1574,18 +1807,24 @@ export default function App() {
               user={user}
               initialSubView={canonicalSubView}
               modoFoco={modoFoco}
+              currentTheme={currentTheme}
               onToggleModoFoco={handleToggleModoFoco}
               onSaveUser={handleUpdateProfile}
               onLogout={handleLogout}
-              onNavigateToTab={(tab, subView) => {
-                setCanonicalTab(tab as any);
-                setCanonicalSubView(subView);
-              }}
+              onNavigateToTab={(tab, subView) => handleNavigate(tab, subView)}
               onResetCourses={handleResetCourses}
               onReopenTutorial={() => setShowTutorial(true)}
               onOpenPaywall={() => setIsPaywallOpen(true)}
               onOpenOfflineDetail={() => setIsOfflineModalOpen(true)}
               onOpenOnlineUsers={() => setIsOnlineUsersOpen(true)}
+              onBuyBadge={handleBuyBadge}
+              onEquipBadge={handleEquipBadge}
+              onAddEnergy={handleAddEnergy}
+              onPermanentEnergyUpgrade={handlePermanentEnergyUpgrade}
+              onRewardXp={handleRewardXp}
+              onRewardCoins={handleRewardCoins}
+              onConsumeCoins={handleConsumeCoins}
+              onUpdatePet={handleUpdatePet}
             />
           </ScreenErrorBoundary>
         )}
@@ -1599,8 +1838,9 @@ export default function App() {
           onClose={() => setActiveLessonModule(null)}
           onComplete={handleCompleteLesson}
           onRewardXp={handleRewardXp}
-          onAskLumina={(question) => {
-            setCurrentTab("lumina");
+          onAskLumina={() => {
+            handleNavigate("lumina");
+            setActiveLessonModule(null);
           }}
         />
       )}

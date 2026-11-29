@@ -13,7 +13,7 @@ export interface LuminaCanonicalTabProps {
 
 export const LuminaCanonicalTab: React.FC<LuminaCanonicalTabProps> = (props) => {
   return (
-    <div className="h-full flex flex-col">
+    <div className="w-full min-h-0 flex-1 flex flex-col">
       <SocraticTutorTab {...props} />
     </div>
   );

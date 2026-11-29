@@ -27,6 +27,7 @@ import {
 } from "../../data/businessScenarios";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
+import { markAcademicItemAsPresented } from "../../services/academicGameBankService";
 
 interface BusinessTycoonGameProps {
   userId: string;
@@ -37,6 +38,7 @@ interface BusinessTycoonGameProps {
 }
 
 export const BusinessTycoonGame: React.FC<BusinessTycoonGameProps> = ({
+  userId,
   sessionToken,
   onFinishGame,
   onExit,
@@ -171,6 +173,14 @@ export const BusinessTycoonGame: React.FC<BusinessTycoonGameProps> = ({
       unidadesVendidas: soldUnits,
     });
 
+    markAcademicItemAsPresented(
+      userId,
+      "Teoria Geral da Administração II",
+      "Estrutura Organizacional e Gestão por Processos",
+      "tycoon_operations",
+      `Mês ${month}: DRE com receita R$ ${receitaBruta} e lucro R$ ${lucroLiquido}`
+    );
+
     if (month >= TOTAL_MONTHS) {
       // Fim do Ano Fiscal & Cálculo do Valuation
       const valMult = upgrades.reduce((acc, u) => acc * (u.unlocked ? u.valuationMultiplier : 1), 1);
@@ -195,14 +205,20 @@ export const BusinessTycoonGame: React.FC<BusinessTycoonGameProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl shadow-xl overflow-hidden flex flex-col">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/50 flex items-center justify-between">
+      <div className="px-5 py-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/50 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-2xl bg-orange-500/15 border border-orange-500/30 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold">
             <TrendingUp className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Business Tycoon</h3>
-            <span className="text-xs text-[var(--app-text-muted)]">Nível 30 • Gestão Empresarial Fictícia & DRE</span>
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Business Tycoon • AVA IFES</h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20 flex items-center gap-1">
+                <Building2 className="w-3 h-3" />
+                TGA202 & FIN204 • DRE, Operações & Fluxo de Caixa
+              </span>
+            </div>
+            <span className="text-xs text-[var(--app-text-muted)]">Simulação Contábil e Gestão Estratégica Integrada ao AVA IFES</span>
           </div>
         </div>
 

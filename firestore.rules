@@ -101,6 +101,34 @@ service cloud.firestore {
       match /fidelidade/{docId} {
         allow read, write: if isOwner(uid) || !isAuthenticated();
       }
+      // Histórico de Perguntas de Quizzes com IA (prevenção de repetição)
+      match /quizHistory/{recordId} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
+      // Resumo de Pontos Fracos de Estudo (revisão inteligente)
+      match /studyWeaknessesSummary/{docId} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
+      // Progresso da Cidade do Conhecimento
+      match /cidade/{docId} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
+      // Notificações por usuário
+      match /notificacoes/{notifId} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
+      // Lixeira / Itens Excluídos (Soft Delete)
+      match /excluidos/{itemId} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
+      // Tombstones de Matérias Excluídas
+      match /materiasExcluidas/{key} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
+      // Economia Diária (Baús, Missões e Limites Diários)
+      match /economiaDiaria/{dia} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
     }
 
     // 10. Biblioteca Virtual Aberta (Apenas obras ativas com licença auditada)

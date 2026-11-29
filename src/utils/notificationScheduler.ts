@@ -163,9 +163,9 @@ export const triggerStrictNotification = async (
   try {
     // 1. Tenta delegar ao Service Worker (ideal para PWA e background)
     if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.ready;
-      if (reg && reg.active) {
-        reg.active.postMessage({
+      const existingReg = await navigator.serviceWorker.getRegistration();
+      if (existingReg && existingReg.active) {
+        existingReg.active.postMessage({
           type: "DISPATCH_STRICT_NOTIFICATION",
           notifType: trigger,
           title: options.title,
@@ -215,13 +215,15 @@ export const syncDeadlinesWithServiceWorker = async (
   if (!prefs.enabled || !prefs.enableDeadlines) {
     // Se prazos desativados, limpa agendamentos no SW
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.ready;
-      if (reg && reg.active) {
-        reg.active.postMessage({
-          type: "SCHEDULE_DYNAMIC_DEADLINES",
-          deadlines: [],
-        });
-      }
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.active) {
+          reg.active.postMessage({
+            type: "SCHEDULE_DYNAMIC_DEADLINES",
+            deadlines: [],
+          });
+        }
+      } catch {}
     }
     return [];
   }
@@ -291,7 +293,7 @@ export const syncDeadlinesWithServiceWorker = async (
   // 3. Envia para o Service Worker
   if (typeof window !== "undefined" && "serviceWorker" in navigator) {
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await navigator.serviceWorker.getRegistration();
       if (reg && reg.active) {
         reg.active.postMessage({
           type: "SCHEDULE_DYNAMIC_DEADLINES",
@@ -375,8 +377,11 @@ export const subscribeToWebPush = async (): Promise<{
       throw new Error("Chave VAPID vazia recebida.");
     }
 
-    // 2. Aguarda registro do Service Worker
-    const reg = await navigator.serviceWorker.ready;
+    // 2. Obtém registro ativo do Service Worker sem travar/abortar
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) {
+      return { success: false, error: "Service Worker não ativo neste ambiente." };
+    }
     let subscription = await reg.pushManager.getSubscription();
 
     // 3. Se não tiver subscrição, cria nova

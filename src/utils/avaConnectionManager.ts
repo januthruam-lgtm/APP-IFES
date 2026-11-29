@@ -281,9 +281,11 @@ class AvaConnectionManager {
    */
   async pingAva(campusUrl?: string): Promise<{ isAlive: boolean; latencyMs: number; statusText: string }> {
     const start = performance.now();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
     try {
       const url = `/api/ava/ping${campusUrl ? `?campusUrl=${encodeURIComponent(campusUrl)}` : ""}`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      const res = await fetch(url, { signal: controller.signal });
       const end = performance.now();
       const latency = Math.round(end - start);
 
@@ -298,6 +300,8 @@ class AvaConnectionManager {
       return { isAlive: false, latencyMs: latency, statusText: "Instabilidade Detectada" };
     } catch {
       return { isAlive: false, latencyMs: 0, statusText: "Sem Resposta do Servidor AVA" };
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

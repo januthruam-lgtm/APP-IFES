@@ -21,11 +21,18 @@ import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
 import { getEnrolledAcademicCourses } from "../../services/avaGameContentService";
 import { fetchAcademicWordMasterTerms, AcademicTerm } from "../../services/challengeIaService";
+import {
+  getCoherentWordTerms,
+  markAcademicItemAsPresented,
+} from "../../services/academicGameBankService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
 
 interface WordMasterGameProps {
   userId: string;
   userName: string;
   sessionToken: string;
+  initialCourse?: string;
+  initialTopic?: string;
   onFinishGame: (payload: SessionResultPayload) => void;
   onExit: () => void;
 }
@@ -35,13 +42,16 @@ type WordMode = "ANAGRAM" | "SECRET_TERM" | "WORD_SEARCH";
 export const WordMasterGame: React.FC<WordMasterGameProps> = ({
   userId,
   sessionToken,
+  initialCourse,
+  initialTopic,
   onFinishGame,
   onExit,
 }) => {
   const enrolledCourses = getEnrolledAcademicCourses();
   const [selectedSubject, setSelectedSubject] = useState<string>(
-    enrolledCourses[0]?.name || "Teoria Geral da Administração II"
+    initialCourse || enrolledCourses[0]?.name || "Teoria Geral da Administração II"
   );
+  const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic || "");
 
   const [mode, setMode] = useState<WordMode>("SECRET_TERM");
   const [score, setScore] = useState<number>(0);
@@ -68,19 +78,30 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
   const [selectedWordSearchPath, setSelectedWordSearchPath] = useState<[number, number][]>([]);
 
   // Inicializa Termos a partir da Disciplina do Aluno
-  const loadDynamicTermsForSubject = async (subject = selectedSubject) => {
+  const loadDynamicTermsForSubject = async (subject = selectedSubject, topic = selectedTopic) => {
     setIsLoadingTerms(true);
     let terms: AcademicTerm[] = [];
     try {
       terms = await fetchAcademicWordMasterTerms({
         userId,
         subject,
+        topic,
         count: 5,
       });
     } catch {
       terms = [];
     }
     setIsLoadingTerms(false);
+
+    if (!terms || terms.length === 0) {
+      const coherent = getCoherentWordTerms(subject, 5);
+      terms = coherent.map((c) => ({
+        id: c.id,
+        word: c.word,
+        hint: c.hint,
+        explanation: c.explanation,
+      }));
+    }
 
     if (terms && terms.length > 0) {
       // Configura Anagrama
@@ -114,11 +135,12 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
       setCurrentGuess("");
       setIsSecretWon(false);
       setIsSecretGameOver(false);
-    } else {
-      initAnagramFallback();
-      initSecretFallback();
     }
   };
+
+  useEffect(() => {
+    loadDynamicTermsForSubject(selectedSubject, selectedTopic);
+  }, [selectedSubject, selectedTopic]);
 
   const initAnagramFallback = () => {
     const randomItem = ANAGRAM_WORDS[Math.floor(Math.random() * ANAGRAM_WORDS.length)];
@@ -162,6 +184,7 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
     if (formedWord === anagramItem.word) {
       gameAudio.playCorrect();
       setAnagramSuccess(true);
+      markAcademicItemAsPresented(userId, selectedSubject, selectedTopic, "word", anagramItem.word);
       const points = 120;
       setScore((prev) => prev + points);
       setSolvedCount((prev) => prev + 1);
@@ -203,6 +226,7 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
     if (currentGuess === secretItem.word) {
       gameAudio.playVictory();
       setIsSecretWon(true);
+      markAcademicItemAsPresented(userId, selectedSubject, selectedTopic, "word", secretItem.word);
       const points = 150 - (newGuesses.length - 1) * 20;
       setScore((prev) => prev + points);
       setSolvedCount((prev) => prev + 1);
@@ -220,6 +244,58 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
     if (target.includes(letter)) return "present"; // amarelo
     return "absent"; // cinza
   };
+
+  // Suporte a teclado físico no computador (Desktop / PC)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
+        return;
+      }
+
+      if (mode === "SECRET_TERM") {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleSubmitGuess();
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          handleDeleteLetter();
+        } else if (/^[a-zA-ZçÇáàãâéêíóôõúüÁÀÃÂÉÊÍÓÔÕÚÜ]$/.test(e.key)) {
+          e.preventDefault();
+          // Converte para sem acento se necessário para comparar
+          const normalized = e.key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+          handleVirtualKeyPress(normalized);
+        }
+      } else if (mode === "ANAGRAM") {
+        if (e.key === "Backspace") {
+          e.preventDefault();
+          handleBackspaceAnagram();
+        } else if (/^[a-zA-ZçÇáàãâéêíóôõúüÁÀÃÂÉÊÍÓÔÕÚÜ]$/.test(e.key)) {
+          const normalized = e.key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+          const availableIdx = anagramScrambled.findIndex(
+            (l, idx) => l === normalized && !anagramSelected.includes(idx)
+          );
+          if (availableIdx !== -1) {
+            e.preventDefault();
+            handleSelectScrambledLetter(availableIdx);
+          }
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    mode,
+    currentGuess,
+    secretItem,
+    isSecretWon,
+    isSecretGameOver,
+    secretGuesses,
+    anagramScrambled,
+    anagramSelected,
+    anagramSuccess,
+    anagramItem,
+  ]);
 
   // --- Handlers Caça-Palavras ---
   const handleGridCellClick = (r: number, c: number) => {
@@ -267,23 +343,13 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
-            value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
-            className="px-2 py-1 rounded-xl text-xs font-bold bg-[var(--app-card)] border border-[var(--app-border)] text-[var(--app-text)] cursor-pointer"
-          >
-            {enrolledCourses.map((c) => (
-              <option key={c.id} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </select>
           <button
             onClick={() => {
               const muted = gameAudio.toggleMute();
               setIsAudioMuted(muted);
             }}
             className="p-2 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-border)]/50 transition cursor-pointer"
+            title={isAudioMuted ? "Ativar som" : "Desativar som"}
           >
             {isAudioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -294,6 +360,20 @@ export const WordMasterGame: React.FC<WordMasterGameProps> = ({
             Sair
           </button>
         </div>
+      </div>
+
+      {/* Seletor Curricular Integrado do AVA IFES */}
+      <div className="p-3 sm:p-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/30">
+        <AcademicTopicSelectorBar
+          selectedSubject={selectedSubject}
+          onSubjectChange={(subj) => {
+            setSelectedSubject(subj);
+            setSelectedTopic("");
+          }}
+          selectedTopic={selectedTopic}
+          onTopicChange={(top) => setSelectedTopic(top)}
+          compact
+        />
       </div>
 
       {/* Seletor de Modo e Pontuação */}

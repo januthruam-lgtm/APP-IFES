@@ -186,11 +186,19 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
 
   // Load participants for this course
   useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+
     Promise.all([
-      fetch("/api/online-status").then((r) => r.json()).catch(() => ({ activeUsers: [] })),
-      fetch(`/api/ava/participants/${encodeURIComponent(course.id)}`).then((r) => r.json()).catch(() => ({ participants: [] })),
+      fetch("/api/online-status", { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : { activeUsers: [] }))
+        .catch(() => ({ activeUsers: [] })),
+      fetch(`/api/ava/participants/${encodeURIComponent(course.id)}`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : { participants: [] }))
+        .catch(() => ({ participants: [] })),
     ])
       .then(([statusData, avaData]) => {
+        if (!isMounted || controller.signal.aborted) return;
         const activeUsers = statusData.activeUsers || [];
         const avaParticipants = avaData.participants || [];
 
@@ -209,9 +217,17 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
         setParticipants(parts);
       })
       .catch(() => {
+        if (!isMounted || controller.signal.aborted) return;
         const parts = getCourseParticipants(course, user, []);
         setParticipants(parts);
       });
+
+    return () => {
+      isMounted = false;
+      try {
+        controller.abort();
+      } catch {}
+    };
   }, [course, user]);
 
   // Listen to submission updates
@@ -266,10 +282,14 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
 
   // Carrega fóruns e questionários da API do AVA IFES ao alternar de aba
   useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+
     if (activeTab === "forums") {
-      fetch(`/api/ava/course/${encodeURIComponent(course.id)}/forums`)
-        .then((r) => r.json())
+      fetch(`/api/ava/course/${encodeURIComponent(course.id)}/forums`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
+          if (!isMounted || !d) return;
           if (d.success && Array.isArray(d.discussions)) {
             setForumDiscussions(d.discussions);
             if (d.discussions.length > 0 && !selectedDiscussion) {
@@ -279,15 +299,23 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
         })
         .catch(() => {});
     } else if (activeTab === "quizzes") {
-      fetch(`/api/ava/course/${encodeURIComponent(course.id)}/quizzes`)
-        .then((r) => r.json())
+      fetch(`/api/ava/course/${encodeURIComponent(course.id)}/quizzes`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
+          if (!isMounted || !d) return;
           if (d.success && Array.isArray(d.quizzes)) {
             setCourseQuizzes(d.quizzes);
           }
         })
         .catch(() => {});
     }
+
+    return () => {
+      isMounted = false;
+      try {
+        controller.abort();
+      } catch {}
+    };
   }, [activeTab, course.id]);
 
   const handleSubmitAssignment = async (e: React.FormEvent) => {

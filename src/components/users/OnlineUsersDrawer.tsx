@@ -36,11 +36,11 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
   const [onlineUsers, setOnlineUsers] = useState<RealOnlineUser[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const fetchOnlineUsers = async () => {
+  const fetchOnlineUsers = async (signal?: AbortSignal) => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/online-status");
-      if (res.ok) {
+      const res = await fetch("/api/online-status", signal ? { signal } : undefined);
+      if (res.ok && !signal?.aborted) {
         const data = await res.json();
         if (data.activeUsers && Array.isArray(data.activeUsers)) {
           // Filter to ensure only real names are displayed
@@ -50,19 +50,40 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
           setOnlineUsers(cleanUsers);
         }
       }
-    } catch (e) {
-      console.warn("Error fetching online status:", e);
+    } catch (e: any) {
+      if (e?.name !== "AbortError") {
+        console.warn("Error fetching online status:", e);
+      }
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    if (isOpen) {
-      fetchOnlineUsers();
-      const interval = setInterval(fetchOnlineUsers, 8000);
-      return () => clearInterval(interval);
-    }
+    if (!isOpen) return;
+    let activeController: AbortController | null = null;
+    const runFetch = () => {
+      if (activeController) {
+        try {
+          activeController.abort();
+        } catch {}
+      }
+      const controller = new AbortController();
+      activeController = controller;
+      fetchOnlineUsers(controller.signal);
+    };
+    runFetch();
+    const interval = setInterval(runFetch, 8000);
+    return () => {
+      clearInterval(interval);
+      if (activeController) {
+        try {
+          activeController.abort();
+        } catch {}
+      }
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -94,7 +115,7 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
 
           <div className="flex items-center gap-1.5">
             <button
-              onClick={fetchOnlineUsers}
+              onClick={() => fetchOnlineUsers()}
               className={`p-2 rounded-xl hover:bg-[var(--app-bg)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition cursor-pointer ${
                 isLoading ? "animate-spin" : ""
               }`}

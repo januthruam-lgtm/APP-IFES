@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { QUIZ_QUESTIONS, QuizQuestion } from "../../data/quizQuestions";
 import { gameAudio } from "../../audio";
@@ -31,6 +32,11 @@ import {
   QuizIaQuestion,
   QuizDifficultyLevel,
 } from "../../services/quizIaService";
+import {
+  getCoherentQuizQuestions,
+  markAcademicItemAsPresented,
+} from "../../services/academicGameBankService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
 
 interface QuizBattleGameProps {
   userId: string;
@@ -118,17 +124,26 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
 
       if (!res.success || !res.questions || res.questions.length === 0) {
         console.warn("[QuizBattle] Usando acervo curricular oficial do IFES:", res.error);
-        let filtered = [...QUIZ_QUESTIONS];
-        if (selectedCategory) {
-          filtered = filtered.filter((q) => q.category.toLowerCase().includes(selectedCategory.toLowerCase()));
+        const coherent = getCoherentQuizQuestions(selectedCategory, selectedTopic, 5, userId);
+        const mapped: QuizQuestion[] = coherent.questions.map((q) => ({
+          id: q.id,
+          category: q.courseName,
+          difficulty: q.difficulty === "Fácil" ? "facil" : q.difficulty === "Médio" ? "medio" : "dificil",
+          question: q.question,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation,
+          referenceSource: q.referenceSource,
+          topic: q.topicName,
+        }));
+        if (mapped[0]) {
+          markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", mapped[0].question);
         }
-        if (filtered.length === 0) filtered = [...QUIZ_QUESTIONS];
-        const shuffled = filtered.sort(() => Math.random() - 0.5).slice(0, 5);
-        setQuestions(shuffled);
+        setQuestions(mapped);
       } else {
         const mapped: QuizQuestion[] = res.questions.map((q) => ({
           id: q.id,
-          category: (q.category || selectedCategory) as any,
+          category: (q.category || selectedCategory),
           difficulty:
             selectedDifficulty === "Fácil"
               ? "facil"
@@ -146,20 +161,33 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
           ],
           correctIndex: q.correctIndex,
           explanation: q.explanation,
+          referenceSource: `AVA IFES • ${q.topic || selectedTopic || selectedCategory}`,
+          topic: q.topic || selectedTopic,
         }));
 
-        // Registrar a primeira pergunta no histórico
         saveQuizQuestionToHistory(userId, res.questions[0]).catch(() => {});
+        if (mapped[0]) {
+          markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", mapped[0].question);
+        }
         setQuestions(mapped);
       }
     } else {
-      let filtered = [...QUIZ_QUESTIONS];
-      if (selectedCategory) {
-        filtered = filtered.filter((q) => q.category.toLowerCase().includes(selectedCategory.toLowerCase()));
+      const coherent = getCoherentQuizQuestions(selectedCategory, selectedTopic, 5, userId);
+      const mapped: QuizQuestion[] = coherent.questions.map((q) => ({
+        id: q.id,
+        category: q.courseName,
+        difficulty: q.difficulty === "Fácil" ? "facil" : q.difficulty === "Médio" ? "medio" : "dificil",
+        question: q.question,
+        options: q.options,
+        correctIndex: q.correctIndex,
+        explanation: q.explanation,
+        referenceSource: q.referenceSource,
+        topic: q.topicName,
+      }));
+      if (mapped[0]) {
+        markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", mapped[0].question);
       }
-      if (filtered.length === 0) filtered = [...QUIZ_QUESTIONS];
-      const shuffled = filtered.sort(() => Math.random() - 0.5).slice(0, 5);
-      setQuestions(shuffled);
+      setQuestions(mapped);
     }
 
     setCurrentIndex(0);
@@ -182,7 +210,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timerRef.current);
-          handleTimeExpired();
+          setTimeout(() => handleTimeExpired(), 0);
           return 0;
         }
         return prev - 1;
@@ -268,6 +296,39 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
     }
   };
 
+  // Suporte a teclado físico no computador (Desktop / PC)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
+        return;
+      }
+
+      if (gameState === "PLAYING") {
+        if (isAnswerRevealed) {
+          if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
+            e.preventDefault();
+            handleNextQuestion();
+          }
+        } else {
+          const key = e.key.toLowerCase();
+          let chosenIdx: number | null = null;
+          if (key === "1" || key === "a") chosenIdx = 0;
+          else if (key === "2" || key === "b") chosenIdx = 1;
+          else if (key === "3" || key === "c") chosenIdx = 2;
+          else if (key === "4" || key === "d") chosenIdx = 3;
+
+          if (chosenIdx !== null && questions[currentIndex]?.options[chosenIdx]) {
+            e.preventDefault();
+            handleSelectOption(chosenIdx);
+          }
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [gameState, isAnswerRevealed, currentIndex, questions]);
+
   const handleNextQuestion = () => {
     gameAudio.playClick();
     if (currentIndex + 1 < questions.length) {
@@ -279,6 +340,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
       // Persistir no histórico para prevenção de repetição
       if (questions[nextIdx]) {
         saveQuizQuestionToHistory(userId, questions[nextIdx] as any).catch(() => {});
+        markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", questions[nextIdx].question);
       }
     } else {
       handleFinishMatch();
@@ -357,6 +419,17 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
               Desafios gerados dinamicamente a partir das suas matérias matriculadas e planos de aula, com proteção ativa contra repetição de perguntas.
             </p>
           </div>
+
+          {/* Seletor Curricular Integrado do AVA IFES */}
+          <AcademicTopicSelectorBar
+            selectedSubject={selectedCategory}
+            onSubjectChange={(subj) => {
+              setSelectedCategory(subj);
+              setSelectedTopic("");
+            }}
+            selectedTopic={selectedTopic}
+            onTopicChange={(top) => setSelectedTopic(top)}
+          />
 
           {/* BANNER DO MODO DE REVISÃO INTELIGENTE */}
           {studentWeaknesses.length > 0 && (
@@ -671,6 +744,12 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
                 {(currentQ as any).topic && (
                   <span className="px-2 py-0.5 rounded-md bg-[var(--app-card-secondary)] border border-[var(--app-border)] font-semibold text-[11px]">
                     {(currentQ as any).topic}
+                  </span>
+                )}
+                {currentQ.referenceSource && (
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">
+                    <ShieldCheck className="w-3 h-3" />
+                    <span className="truncate max-w-[240px]">{currentQ.referenceSource}</span>
                   </span>
                 )}
                 {isReviewMode && (

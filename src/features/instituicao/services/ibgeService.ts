@@ -99,13 +99,11 @@ export async function buscarMunicipiosIbge(uf: string): Promise<string[]> {
   }
 
   // 2. Tentar API oficial do IBGE com timeout estrito de 3 segundos
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3500);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
-
     const url = `https://servicodados.ibge.gov.br/api/v1/localidades/estados/${encodeURIComponent(siglaUf)}/municipios?orderBy=nome`;
     const response = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeoutId);
 
     if (response.ok) {
       const data: IbgeMunicipio[] = await response.json();
@@ -124,6 +122,8 @@ export async function buscarMunicipiosIbge(uf: string): Promise<string[]> {
     }
   } catch {
     // Falha de rede ou timeout: recai transparentemente na lista de reserva
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // 3. Fallback Estático Offline

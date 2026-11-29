@@ -34,11 +34,20 @@ export const Header: React.FC<HeaderProps> = ({
   setMobileMenuOpen,
 }) => {
   useEffect(() => {
+    let activeController: AbortController | null = null;
     const sendHeartbeat = async () => {
+      if (activeController) {
+        try {
+          activeController.abort();
+        } catch {}
+      }
+      const controller = new AbortController();
+      activeController = controller;
       try {
         await fetch("/api/heartbeat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             userId: user.email || user.name || "user-id",
             userName: user.name,
@@ -48,13 +57,20 @@ export const Header: React.FC<HeaderProps> = ({
           }),
         });
       } catch {
-        // Offline heartbeat fallback
+        // Offline or aborted heartbeat fallback
       }
     };
 
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (activeController) {
+        try {
+          activeController.abort();
+        } catch {}
+      }
+    };
   }, [user.name, user.level, user.email, user.ifesAccount?.matricula, user.ifesAccount?.campusName]);
 
   const { t } = useTranslation();

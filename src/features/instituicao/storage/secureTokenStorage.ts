@@ -37,7 +37,19 @@ function getIndexedDB(): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => reject(new Error("IndexedDB bloqueado temporariamente"));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {}
+      };
+      db.onabort = (ev) => {
+        ev.preventDefault?.();
+      };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error || new Error("Falha ao abrir IndexedDB"));
   });
 }
@@ -69,6 +81,11 @@ async function getOrCreateCryptoKey(): Promise<CryptoKey> {
         }
       };
       req.onerror = () => resolve(null);
+      tx.onerror = () => resolve(null);
+      tx.onabort = (ev) => {
+        ev.preventDefault?.();
+        resolve(null);
+      };
     } catch {
       resolve(null);
     }
@@ -94,9 +111,13 @@ async function getOrCreateCryptoKey(): Promise<CryptoKey> {
     try {
       const tx = db.transaction(STORE_KEY, "readwrite");
       const store = tx.objectStore(STORE_KEY);
-      const req = store.put({ name: KEY_NAME, key: newKey, createdAt: Date.now() });
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      store.put({ name: KEY_NAME, key: newKey, createdAt: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("Erro ao gravar chave"));
+      tx.onabort = (ev) => {
+        ev.preventDefault?.();
+        reject(tx.error || new Error("Transação de chave abortada"));
+      };
     } catch (e) {
       reject(e);
     }
@@ -140,9 +161,13 @@ export async function salvarTokenNoAparelho(sistemaId: string, token: string): P
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_TOKENS, "readwrite");
       const store = tx.objectStore(STORE_TOKENS);
-      const req = store.put(record);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      store.put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("Erro ao salvar token"));
+      tx.onabort = (ev) => {
+        ev.preventDefault?.();
+        reject(tx.error || new Error("Transação abortada ao salvar token"));
+      };
     });
 
     return true;
@@ -166,6 +191,11 @@ export async function obterTokenDoAparelho(sistemaId: string): Promise<string | 
       const req = store.get(sistemaId);
       req.onsuccess = () => resolve((req.result as EncryptedRecord) || null);
       req.onerror = () => resolve(null);
+      tx.onerror = () => resolve(null);
+      tx.onabort = (ev) => {
+        ev.preventDefault?.();
+        resolve(null);
+      };
     });
 
     if (!record || !record.ciphertext || !record.iv) {
@@ -206,9 +236,13 @@ export async function removerTokenDoAparelho(sistemaId: string): Promise<boolean
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_TOKENS, "readwrite");
       const store = tx.objectStore(STORE_TOKENS);
-      const req = store.delete(sistemaId);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      store.delete(sistemaId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("Erro ao remover token"));
+      tx.onabort = (ev) => {
+        ev.preventDefault?.();
+        reject(tx.error || new Error("Transação abortada ao remover token"));
+      };
     });
     return true;
   } catch (error) {
@@ -228,7 +262,11 @@ export async function limparTodosTokensDoAparelho(): Promise<boolean> {
       tx.objectStore(STORE_TOKENS).clear();
       tx.objectStore(STORE_KEY).clear();
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error || new Error("Erro ao limpar tokens"));
+      tx.onabort = (ev) => {
+        ev.preventDefault?.();
+        reject(tx.error || new Error("Transação abortada ao limpar tokens"));
+      };
     });
     cachedKey = null;
     return true;

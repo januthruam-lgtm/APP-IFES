@@ -25,6 +25,10 @@ import {
   Calendar,
   Timer,
   ChevronDown,
+  Heart,
+  Sun,
+  Moon,
+  Pencil,
 } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { TabBar, CanonicalTabId } from "./TabBar";
@@ -32,6 +36,9 @@ import { NavigationRail } from "./NavigationRail";
 import { GlobalSearchModal } from "./GlobalSearchModal";
 import { AllMenusModal } from "./AllMenusModal";
 import { Snackbar } from "./Snackbar";
+import { LanguageSelector } from "../LanguageSelector";
+import { NativeAppButton } from "../NativeAppButton";
+import { Pet3DView } from "../pet3d/Pet3DView";
 import { UserProfile, CustomThemeColors } from "../../types";
 import { calculateLevelFromXp } from "../../features/progression/levelSystem";
 
@@ -51,7 +58,18 @@ export interface AppShellProps {
   onOpenWallet?: () => void;
   onOpenSettings?: () => void;
   onOpenAccessibility?: () => void;
+  onOpenProfileSettings?: () => void;
+  onOpenAvaConnect?: () => void;
+  onOpenOnlineUsers?: () => void;
+  onlineCount?: number;
+  onOpenOfflineModal?: () => void;
+  onOpenNotificationSettings?: () => void;
+  onRechargeEnergy?: () => void;
+  onToggleTheme?: () => void;
+  themeMode?: "claro" | "escuro";
+  isOnline?: boolean;
   onNavigateToItem?: (destino: { tab: CanonicalTabId; subView?: string }) => void;
+  onNavigateRoute?: (route: string) => void;
   children: React.ReactNode;
 }
 
@@ -71,7 +89,18 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenWallet,
   onOpenSettings,
   onOpenAccessibility,
+  onOpenProfileSettings,
+  onOpenAvaConnect,
+  onOpenOnlineUsers,
+  onlineCount = 1,
+  onOpenOfflineModal,
+  onOpenNotificationSettings,
+  onRechargeEnergy,
+  onToggleTheme,
+  themeMode = "claro",
+  isOnline = true,
   onNavigateToItem,
+  onNavigateRoute,
   children,
 }) => {
   const { t } = useTranslation();
@@ -102,7 +131,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       ) {
         if (!e.ctrlKey && !e.metaKey && !e.altKey) {
           // Tecla M abre a central de menus quando não estiver digitando
-          // setAllMenusOpen((prev) => !prev);
+          setAllMenusOpen((prev) => !prev);
         }
       }
     };
@@ -133,10 +162,14 @@ export const AppShell: React.FC<AppShellProps> = ({
         return t("nav.inicio", "Início • Painel Geral");
       case "estudar":
         return t("nav.estudar", "Estudar • Central Acadêmica IFES");
+      case "lumina":
+        return t("nav.lumina", "Lumina IA • Tutora Socrática");
       case "games":
         return t("nav.games", "Games & Atividades Gamificadas");
       case "cidades":
         return t("nav.cidades", "Cidades do Conhecimento");
+      case "pet":
+        return t("nav.pet", "Cuidados com o Mascote");
       case "eventos":
         return t("nav.eventos", "IFES Live Events & Torneios");
       case "colecao":
@@ -159,76 +192,109 @@ export const AppShell: React.FC<AppShellProps> = ({
   // Seções organizadas da navegação desktop
   const navSections = [
     {
-      groupTitle: "Área Acadêmica & Painel",
+      groupTitle: "Área Acadêmica",
       items: [
         {
           id: "inicio" as CanonicalTabId,
-          label: "1. Início",
+          label: "Início",
           badge: "Geral",
           icon: LayoutDashboard,
           subLinks: [
             { label: "Painel Geral", subView: undefined },
             { label: "Missões Diárias", subView: "missoes" },
             { label: "Próximas Atividades", subView: "atividades" },
+            { label: "Primeiros Passos", subView: "progresso" },
           ],
         },
         {
           id: "estudar" as CanonicalTabId,
-          label: "2. Estudar",
+          label: "Central Acadêmica",
           badge: "AVA IFES",
           icon: BookOpen,
           subLinks: [
             { label: "Minhas Matérias", subView: "materias" },
-            { label: "Atividades & Tarefas", subView: "atividades" },
+            { label: "Atividades & Prazos", subView: "atividades" },
             { label: "Avaliações & Notas", subView: "avaliacoes" },
             { label: "Desempenho", subView: "desempenho" },
-            { label: "Ferramentas de Apoio", subView: "ferramentas" },
+            { label: "Organizador de Tarefas", subView: "tarefas" },
+            { label: "Agenda de Aulas", subView: "agenda" },
+            { label: "Flashcards Anki", subView: "flashcards" },
+            { label: "Métodos de Estudo", subView: "metodos" },
+            { label: "Biblioteca Digital", subView: "biblioteca" },
+            { label: "Dicionário Acadêmico", subView: "dicionario" },
+            { label: "Sala de Estudo Virtual", subView: "sala_virtual" },
+            { label: "Conexão AVA IFES", subView: "ifes" },
+            { label: "Matérias Excluídas", subView: "excluidos" },
+          ],
+        },
+        {
+          id: "lumina" as CanonicalTabId,
+          label: "Lumina Tutora IA",
+          badge: "Tutora IA",
+          icon: Brain,
+          subLinks: [
+            { label: "Tutora Socrática", subView: undefined },
           ],
         },
       ],
     },
     {
-      groupTitle: "Central de Games & Mundo",
+      groupTitle: "Vilas & Gamificação",
       items: [
         {
+          id: "cidades" as CanonicalTabId,
+          label: "Vilas do Conhecimento",
+          badge: "Tela Cheia",
+          icon: Building2,
+          subLinks: [
+            { label: "Vila Atual", subView: undefined },
+            { label: "Construções & Obras", subView: "construcoes" },
+            { label: "Monumentos & Estrelas", subView: "monumentos" },
+          ],
+        },
+        {
           id: "games" as CanonicalTabId,
-          label: "3. Games",
-          badge: "Quizzes & IA",
+          label: "Arena de Games",
+          badge: "Quizzes",
           icon: Gamepad2,
           subLinks: [
+            { label: "Arena de Jogos", subView: "arena" },
             { label: "Quiz Battle com IA", subView: "quiz_battle" },
             { label: "Jogo da Memória", subView: "memory_cards" },
             { label: "Mestre das Palavras", subView: "word_master" },
             { label: "Corrida Matemática", subView: "math_rush" },
             { label: "Desafio Mental", subView: "brain_challenge" },
+            { label: "Equipes & Batalhas", subView: "equipes" },
             { label: "Jornada 100 Níveis", subView: "jornada" },
+            { label: "Missões", subView: "missoes" },
             { label: "Rankings", subView: "rankings" },
           ],
         },
         {
-          id: "cidades" as CanonicalTabId,
-          label: "4. Cidades",
-          badge: "Construção",
-          icon: Building2,
+          id: "pet" as CanonicalTabId,
+          label: "Mascote 3D",
+          badge: "Cuidados",
+          icon: Heart,
           subLinks: [
-            { label: "Cidade Atual", subView: undefined },
-            { label: "Construções", subView: "construcoes" },
-            { label: "Monumentos", subView: "monumentos" },
+            { label: "Cuidar & Status", subView: "cuidar" },
+            { label: "Trocar & Adotar", subView: "mascotes" },
+            { label: "Evolução & Bônus", subView: "evolucao" },
           ],
         },
         {
           id: "eventos" as CanonicalTabId,
-          label: "5. Eventos",
+          label: "Eventos ao Vivo",
           badge: "Live",
           icon: Trophy,
           subLinks: [
+            { label: "Eventos ao Vivo", subView: "live" },
             { label: "Torneios ao Vivo", subView: "torneios" },
             { label: "Temporada", subView: "temporada" },
           ],
         },
         {
           id: "colecao" as CanonicalTabId,
-          label: "6. Coleção",
+          label: "Coleção & Baús",
           badge: "Cartas",
           icon: Layers,
           subLinks: [
@@ -240,16 +306,20 @@ export const AppShell: React.FC<AppShellProps> = ({
       ],
     },
     {
-      groupTitle: "Conta & Sistema",
+      groupTitle: "Conta & Ajustes",
       items: [
         {
           id: "perfil" as CanonicalTabId,
-          label: "7. Perfil",
-          badge: "Config",
+          label: "Perfil & Ajustes",
+          badge: "Conta",
           icon: Users,
           subLinks: [
             { label: "Visão Geral & XP", subView: "geral" },
             { label: "Extrato de Moedas", subView: "extrato" },
+            { label: "Clube de Fidelidade", subView: "fidelidade" },
+            { label: "Loja & Energia", subView: "loja" },
+            { label: "Notificações", subView: "notificacoes" },
+            { label: "Minha Instituição", subView: "instituicao" },
             { label: "Ajustes & Temas", subView: "config" },
             { label: "Acessibilidade", subView: "acessibilidade" },
           ],
@@ -259,12 +329,12 @@ export const AppShell: React.FC<AppShellProps> = ({
   ];
 
   return (
-    <div className="h-screen flex w-full bg-[var(--app-bg)] text-[var(--app-text)] overflow-hidden transition-colors duration-300">
+    <div className="flex-1 min-h-0 min-w-0 flex w-full bg-[var(--app-bg)] text-[var(--app-text)] overflow-hidden transition-colors duration-300">
       {/* 1. Sidebar Desktop Reorganizada (≥ 1024px) */}
       <aside
         role="navigation"
         aria-label="Barra Lateral de Navegação"
-        className="hidden lg:flex flex-col justify-between w-72 border-r border-[var(--app-border)] bg-[var(--app-card)] select-none shrink-0 overflow-y-auto scrollbar-none"
+        className="hidden lg:flex flex-col w-72 h-full min-h-0 border-r border-[var(--app-border)] bg-[var(--app-card)] select-none shrink-0 overflow-y-auto custom-scrollbar"
       >
         <div className="p-4 space-y-4">
           {/* Logo Brand Oficial IFES */}
@@ -283,34 +353,84 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
             </div>
 
-            {/* Botão de Central de Todos os Menus */}
-            <button
-              type="button"
-              onClick={() => setAllMenusOpen(true)}
-              className="p-2 rounded-xl text-[var(--app-primary)] hover:bg-[var(--app-primary)]/10 transition cursor-pointer"
-              title="Abrir Central de Todos os Menus (Visualização Completa)"
-              aria-label="Central de Menus"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+            {/* Ações Rápidas de Topo da Sidebar (Tema, Ajustes, Menus) */}
+            <div className="flex items-center gap-1">
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="p-1.5 rounded-xl text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] transition cursor-pointer"
+                  title={themeMode === "escuro" ? "Alternar para Tema Claro" : "Alternar para Tema Escuro"}
+                  aria-label="Alternar tema claro e escuro"
+                >
+                  {themeMode === "escuro" ? (
+                    <Sun className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-indigo-500" />
+                  )}
+                </button>
+              )}
+
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="p-1.5 rounded-xl text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] transition cursor-pointer"
+                  title="Ajustes e Configurações"
+                  aria-label="Abrir configurações"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAllMenusOpen(true)}
+                className="p-1.5 rounded-xl text-[var(--app-primary)] hover:bg-[var(--app-primary)]/10 transition cursor-pointer"
+                title="Abrir Central de Todos os Menus (Visualização Completa)"
+                aria-label="Central de Menus"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
-          {/* Mini Card do Estudante (Nível, XP, Moedas, Energia) */}
-          <div className="p-3.5 rounded-2xl bg-[var(--app-card-secondary)]/60 border border-[var(--app-border)] space-y-2.5">
+          {/* Mini Card do Estudante (Nível, XP, Moedas, Energia) - Clicável no Computador */}
+          <div
+            onClick={onOpenProfileSettings}
+            className="p-3.5 rounded-2xl bg-[var(--app-card-secondary)]/60 hover:bg-[var(--app-card-secondary)]/90 border border-[var(--app-border)] space-y-2.5 transition cursor-pointer group select-none shadow-xs"
+            title="Clique para ver ou editar seu Perfil e Matrícula IFES"
+          >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-[var(--app-primary)]/20 text-[var(--app-primary)] font-black text-xs flex items-center justify-center">
-                  {user.name ? user.name.slice(0, 2).toUpperCase() : "IF"}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[var(--app-primary)] text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+                  {user.name ? user.name.slice(0, 1).toUpperCase() : "IF"}
                 </div>
                 <div className="min-w-0">
-                  <span className="text-xs font-black text-[var(--app-text)] block truncate leading-tight">
-                    {user.name || "Estudante IFES"}
-                  </span>
-                  <span className="text-[10px] text-indigo-500 font-bold block leading-none">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-black text-[var(--app-text)] block truncate leading-tight group-hover:text-[var(--app-primary)] transition">
+                      {user.name || "Estudante IFES"}
+                    </span>
+                    <Pencil className="w-3 h-3 text-[var(--app-text-muted)] opacity-0 group-hover:opacity-100 transition shrink-0" />
+                  </div>
+                  <span className="text-[10px] text-indigo-500 font-bold block leading-none truncate">
                     Nível {progression.level} • {progression.currentMilestone.title}
                   </span>
                 </div>
               </div>
+
+              {user.pet && (
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTabChange("pet");
+                  }}
+                  title={`Mascote 3D: ${user.pet.name}`}
+                  className="w-9 h-9 rounded-xl bg-[var(--app-card)] border border-[var(--app-border)] flex items-center justify-center p-0.5 shrink-0 hover:scale-105 transition"
+                >
+                  <Pet3DView pet={user.pet} size="xs" className="w-full h-full" />
+                </div>
+              )}
             </div>
 
             {/* Barra de XP */}
@@ -327,22 +447,78 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
             </div>
 
-            {/* Moedas & Energia */}
+            {/* Moedas & Energia com Ações Rápidas */}
             <div className="flex items-center justify-between pt-1 border-t border-[var(--app-border)]/50 text-xs font-black">
               <button
                 type="button"
-                onClick={onOpenWallet}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onOpenWallet) onOpenWallet();
+                }}
                 className="flex items-center gap-1.5 text-amber-500 hover:text-amber-600 transition cursor-pointer"
                 title="Abrir Extrato de Moedas"
               >
                 <Coins className="w-3.5 h-3.5" />
                 <span>{user.coins ?? 250} IF Coins</span>
               </button>
-              <div className="flex items-center gap-1 text-blue-500" title="Energia">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onRechargeEnergy) onRechargeEnergy();
+                  else handleSubNavigate("perfil", "loja");
+                }}
+                className="flex items-center gap-1 text-blue-500 hover:text-blue-600 transition cursor-pointer"
+                title="Recarregar Energia na Loja"
+              >
                 <Zap className="w-3.5 h-3.5 fill-blue-500" />
                 <span>{user.energy ?? 50}/{user.maxEnergy ?? 50}</span>
-              </div>
+                <span className="text-[10px] text-[var(--app-primary)] underline ml-0.5">Recarregar</span>
+              </button>
             </div>
+          </div>
+
+          {/* Faixa de Status Rápido: Conexão AVA IFES e Estudantes Online */}
+          <div className="space-y-1.5">
+            {onOpenAvaConnect && (
+              <button
+                type="button"
+                onClick={onOpenAvaConnect}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  user.ifesAccount?.connected
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
+                    : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20 animate-pulse"
+                }`}
+                title={user.ifesAccount?.connected ? "AVA IFES Conectado" : "Clique para conectar sua conta do AVA IFES"}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {user.ifesAccount?.connected ? "AVA IFES Conectado" : "Conectar AVA IFES"}
+                  </span>
+                </div>
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    user.ifesAccount?.connected ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
+                />
+              </button>
+            )}
+
+            {onOpenOnlineUsers && (
+              <button
+                type="button"
+                onClick={onOpenOnlineUsers}
+                className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--app-card-secondary)]/50 text-[var(--app-text)] hover:text-emerald-500 border border-[var(--app-border)] hover:border-emerald-500/40 transition cursor-pointer"
+                title="Ver estudantes do IFES online agora"
+              >
+                <div className="flex items-center gap-2">
+                  <Users className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>{onlineCount} Estudantes Online</span>
+                </div>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              </button>
+            )}
           </div>
 
           {/* Menus Organizados por Grupos */}
@@ -410,8 +586,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
 
-        {/* Rodapé da Sidebar Desktop */}
-        <div className="p-4 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)]/30 space-y-2">
+        {/* Rodapé da Sidebar Desktop com Utilidades Completas */}
+        <div className="mt-auto shrink-0 p-4 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)]/30 space-y-2">
           {/* Botão de Central Geral */}
           <button
             type="button"
@@ -442,25 +618,83 @@ export const AppShell: React.FC<AppShellProps> = ({
             </span>
           </button>
 
-          {/* Atalho de Acessibilidade */}
-          {onOpenAccessibility && (
+          {/* Atalhos Rápidos: Acessibilidade & Configurações */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {onOpenAccessibility && (
+              <button
+                type="button"
+                onClick={onOpenAccessibility}
+                className="py-1.5 px-2 rounded-xl text-xs font-bold text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                title="Acessibilidade e Inclusão"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Acessibilidade</span>
+              </button>
+            )}
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="py-1.5 px-2 rounded-xl text-xs font-bold text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                title="Ajustes e Configurações"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Ajustes</span>
+              </button>
+            )}
+          </div>
+
+          {/* Seletor de Idioma */}
+          <div className="pt-0.5">
+            <LanguageSelector variant="dropdown" className="w-full" />
+          </div>
+
+          {/* Botão de Instalar App / PWA */}
+          <NativeAppButton variant="sidebar" />
+
+          {/* Status Offline e Cache */}
+          {onOpenOfflineModal && (
             <button
               type="button"
-              onClick={onOpenAccessibility}
-              className="w-full px-3 py-1.5 rounded-xl text-xs font-semibold text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] flex items-center gap-2 transition cursor-pointer"
+              onClick={onOpenOfflineModal}
+              className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[11px] font-bold text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] transition cursor-pointer"
+              title="Gerenciar cache e modo offline"
             >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Acessibilidade</span>
+              <div className="flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-emerald-500" : "bg-amber-500"}`} />
+                <span>{isOnline ? "Conectado ao IFES" : "Modo Offline"}</span>
+              </div>
+              <span className="text-[10px] text-[var(--app-primary)] font-bold">Cache</span>
             </button>
           )}
+
+          {/* Sair da Conta (Logout) */}
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full py-2 px-3 rounded-xl border border-transparent hover:border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+            title="Sair da sua conta no Brain Studio"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair da Conta</span>
+          </button>
         </div>
       </aside>
 
       {/* 2. Navigation Rail Tablet (768px - 1023px) */}
-      <NavigationRail currentTab={currentTab} onTabChange={onTabChange} />
+      <NavigationRail
+        currentTab={currentTab}
+        onTabChange={onTabChange}
+        onOpenAllMenus={() => setAllMenusOpen(true)}
+        onToggleTheme={onToggleTheme}
+        themeMode={themeMode}
+        onOpenSettings={onOpenSettings}
+        onLogout={onLogout}
+      />
 
       {/* 3. Área Principal do Conteúdo */}
-      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
+      <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative">
         {/* TopBar Enxuta e Acessível */}
         <TopBar
           title={getTabTitle(currentTab)}
@@ -475,22 +709,30 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenNotifications={onOpenNotifications}
           unreadNotificationsCount={unreadNotificationsCount}
           onOpenAllMenus={() => setAllMenusOpen(true)}
+          onToggleTheme={onToggleTheme}
+          themeMode={themeMode}
+          onOpenSettings={onOpenSettings}
+          onOpenAvaConnect={onOpenAvaConnect}
+          isAvaConnected={Boolean(user.ifesAccount?.connected)}
         />
 
         {/* Viewport de Conteúdo com Scroll Próprio */}
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 overflow-y-auto pb-20 md:pb-6 relative focus:outline-none"
+          className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar pb-24 md:pb-8 relative focus:outline-none"
         >
           {children}
         </main>
 
         {/* 4. TabBar Mobile (< 768px) */}
-        <TabBar currentTab={currentTab} onTabChange={onTabChange} />
+        <TabBar
+          currentTab={currentTab}
+          onTabChange={onTabChange}
+        />
       </div>
 
-      {/* Modal Central de Todos os Menus (Visualização 7 Áreas) */}
+      {/* Modal Central de Todos os Menus (Visualização Completa) */}
       <AllMenusModal
         isOpen={allMenusOpen}
         onClose={() => setAllMenusOpen(false)}
@@ -501,6 +743,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         userEnergy={user.energy ?? 50}
         modoFoco={modoFoco}
         onToggleModoFoco={onToggleModoFoco}
+        onLogout={onLogout}
       />
 
       {/* Modal de Busca Global (Ctrl+K) */}
@@ -509,9 +752,13 @@ export const AppShell: React.FC<AppShellProps> = ({
         onClose={() => setSearchOpen(false)}
         onNavigate={(route: string) => {
           setSearchOpen(false);
-          const parts = route.replace(/^\//, "").split("/");
+          if (onNavigateRoute) {
+            onNavigateRoute(route);
+            return;
+          }
+          const parts = route.replace(/^\//, "").split("/").filter(Boolean);
           const tab = (parts[0] || "inicio") as CanonicalTabId;
-          const subView = parts[1];
+          const subView = parts[parts.length > 2 ? 2 : 1];
           if (onNavigateToItem) {
             onNavigateToItem({ tab, subView });
           } else {

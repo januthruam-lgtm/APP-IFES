@@ -16,8 +16,8 @@ export const CelebracaoConclusaoModal: React.FC<CelebracaoConclusaoModalProps> =
   onFechar,
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-slate-900 border-3 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-5 shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+      <div className="bg-slate-900 border-3 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-md w-full max-h-[92dvh] my-auto overflow-y-auto text-center space-y-5 shadow-2xl relative animate-in zoom-in-95 duration-200">
         {/* Efeitos de Luz de Fundo */}
         <div className="absolute -top-16 -left-16 w-36 h-36 bg-amber-400/25 rounded-full blur-3xl" />
         <div className="absolute -bottom-16 -right-16 w-36 h-36 bg-emerald-400/25 rounded-full blur-3xl" />

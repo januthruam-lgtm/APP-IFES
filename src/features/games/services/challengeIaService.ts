@@ -102,10 +102,13 @@ export async function fetchAcademicMemoryPairs(params: {
   const excludes = loadExcludedItems("memory", userId);
   const context = getAcademicContextForSubject(subject);
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 18000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         gameType: "memory_pairs",
         subject,
@@ -124,8 +127,12 @@ export async function fetchAcademicMemoryPairs(params: {
         return json.data.pairs;
       }
     }
-  } catch (err) {
-    console.warn("[ChallengeService] Falha na IA de memória, usando base curricular do IFES:", err);
+  } catch (err: any) {
+    if (err?.name !== "AbortError") {
+      console.warn("[ChallengeService] Falha na IA de memória, usando base curricular do IFES:", err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // Fallback baseado nos conteúdos reais do IFES
@@ -174,10 +181,13 @@ export async function fetchAcademicWordMasterTerms(params: {
   const { userId, subject, topic = "", count = 6 } = params;
   const excludes = loadExcludedItems("wordmaster", userId);
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 18000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         gameType: "academic_terms",
         subject,
@@ -194,8 +204,12 @@ export async function fetchAcademicWordMasterTerms(params: {
         return json.data.terms;
       }
     }
-  } catch (err) {
-    console.warn("[ChallengeService] Erro ao buscar termos de IA, usando base de contingência:", err);
+  } catch (err: any) {
+    if (err?.name !== "AbortError") {
+      console.warn("[ChallengeService] Erro ao buscar termos de IA, usando base de contingência:", err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // Fallback didático
@@ -244,10 +258,13 @@ export async function fetchAcademicMathProblems(params: {
   const { userId, subject, topic = "", difficulty = "Médio", count = 5 } = params;
   const excludes = loadExcludedItems("math", userId);
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 18000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         gameType: "math_problems",
         subject,
@@ -265,8 +282,12 @@ export async function fetchAcademicMathProblems(params: {
         return json.data.problems;
       }
     }
-  } catch (err) {
-    console.warn("[ChallengeService] Erro ao buscar problemas de matemática:", err);
+  } catch (err: any) {
+    if (err?.name !== "AbortError") {
+      console.warn("[ChallengeService] Erro ao buscar problemas de matemática:", err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // Fallback contextualizado no IFES
@@ -310,10 +331,13 @@ export async function fetchAcademicBrainChallenges(params: {
 }): Promise<AcademicLogicChallenge[]> {
   const { userId, subject, topic = "", difficulty = "Médio", count = 4 } = params;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 18000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/games/generate-challenges`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         gameType: "logic_challenges",
         subject,
@@ -329,8 +353,12 @@ export async function fetchAcademicBrainChallenges(params: {
         return json.data.challenges;
       }
     }
-  } catch (err) {
-    console.warn("[ChallengeService] Erro ao buscar desafios de lógica:", err);
+  } catch (err: any) {
+    if (err?.name !== "AbortError") {
+      console.warn("[ChallengeService] Erro ao buscar desafios de lógica:", err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // Fallback

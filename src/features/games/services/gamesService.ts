@@ -438,7 +438,9 @@ export async function completeGameSession(
 
   // Credita na carteira oficial do app e registra no livro-razão (extrato)
   if (coinsAwarded > 0) {
-    if (onRewardCoins) onRewardCoins(coinsAwarded);
+    if (onRewardCoins) {
+      setTimeout(() => onRewardCoins(coinsAwarded), 0);
+    }
     creditCoins(userId, coinsAwarded, `Minigame: ${gameDef?.title || payload.gameId}`).catch(() => {});
     movimentarMoedas(
       userId,
@@ -451,7 +453,9 @@ export async function completeGameSession(
   }
 
   if (xpAwarded > 0) {
-    if (onRewardXp) onRewardXp(xpAwarded);
+    if (onRewardXp) {
+      setTimeout(() => onRewardXp(xpAwarded), 0);
+    }
     creditXp(userId, xpAwarded, `Minigame: ${gameDef?.title}`).catch(() => {});
   }
 

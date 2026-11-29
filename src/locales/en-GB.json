@@ -496,6 +496,12 @@
   "sala_estudo": {
     "titulo": "Live Virtual Study Group",
     "subtitulo": "Academic videoconferencing, screen sharing, and collaborative chat",
+    "foco_ativo": "Focus Session in Progress",
+    "pausa_curta": "Short Break",
+    "pausa_longa": "Long Break",
+    "definir_meta": "Set Study Goal",
+    "meta_placeholder": "E.g. Finish 5 Calculus exercises...",
+    "colegas_focando": "Classmates Focusing Now ({{count}})",
     "ligar_video": "Turn Camera On",
     "desligar_video": "Turn Camera Off",
     "ligar_mic": "Turn Mic On",

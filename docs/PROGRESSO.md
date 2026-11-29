@@ -126,10 +126,11 @@ Status consolidado de implementação da **PARTE I (Reorganização Completa do 
 - **3.4 Interface**: `ExtratoMoedasView.tsx` atualizado com filtros por tipo, período (Hoje, 7 dias, 30 dias), resumos de balanço semanal e mensal, paginação com botão "Carregar Mais", e auditoria matemática de consistência contábil.
 - **3.5 Validação**: `npm run test:extrato` executado com 100% de sucesso (todas as 7 baterias de teste aprovadas).
 
-### [ ] BLOCO 4. CENTRAL DE NOTIFICAÇÕES UNIFICADA (Em andamento)
-### [ ] BLOCO 5. MATÉRIAS E AGENDA
-### [ ] BLOCO 5B. MÉTODOS DE ESTUDO EFICAZES
-### [ ] BLOCO 6. EXCLUÍDOS
+### [x] BLOCO 4. CENTRAL DE NOTIFICAÇÕES UNIFICADA
+### [x] BLOCO 5. MATÉRIAS E AGENDA (Criação/edição de matérias, calendário anual e edição de agenda/tarefas)
+### [x] BLOCO 5B. MÉTODOS DE ESTUDO EFICAZES (14 métodos com níveis de evidência Dunlosky, Pomodoro e Feynman)
+### [x] BLOCO 6. EXCLUÍDOS (Soft delete unificado, restauração e exclusão definitiva)
+### [x] PÁGINA DEDICADA DE MASCOTE (`PetCarePage.tsx`, navegação global em `TabBar`, `NavigationRail`, `AppShell`, `AllMenusModal`, `InicioTab` e `GamesHub`)
 ### [ ] BLOCO 7. ASSINATURAS E PLANOS
 ### [ ] BLOCO 8. CONEXÕES COM FUNÇÃO EXCLUSIVA
 ### [ ] BLOCO 9A. LUMINA SEM DEPENDÊNCIA DE MATÉRIA

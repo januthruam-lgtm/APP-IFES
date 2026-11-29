@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   LayoutDashboard,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   X,
   Sparkles,
   ChevronRight,
+  ChevronDown,
   ListTodo,
   Calendar,
   Timer,
@@ -26,6 +27,13 @@ import {
   Flame,
   Brain,
   History,
+  Heart,
+  Search,
+  Maximize2,
+  LogOut,
+  GraduationCap,
+  Store,
+  Wallet,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CanonicalTabId } from "./TabBar";
@@ -40,6 +48,25 @@ export interface AllMenusModalProps {
   userEnergy?: number;
   modoFoco: boolean;
   onToggleModoFoco: (ativo: boolean) => void;
+  onLogout?: () => void;
+}
+
+interface MenuItem {
+  id: CanonicalTabId;
+  label: string;
+  badge?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  description?: string;
+  subItems?: Array<{
+    label: string;
+    subView?: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }>;
+}
+
+interface MenuGroup {
+  title: string;
+  items: MenuItem[];
 }
 
 export const AllMenusModal: React.FC<AllMenusModalProps> = ({
@@ -52,316 +79,448 @@ export const AllMenusModal: React.FC<AllMenusModalProps> = ({
   userEnergy = 50,
   modoFoco,
   onToggleModoFoco,
+  onLogout,
 }) => {
   const { t } = useTranslation();
+  const [termoBusca, setTermoBusca] = useState<string>("");
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    estudar: true,
+    cidades: true,
+    games: false,
+    perfil: false,
+  });
 
-  if (!isOpen) return null;
+  // Fecha no ESC
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   const handleSelect = (tab: CanonicalTabId, subView?: string) => {
     onNavigate(tab, subView);
     onClose();
   };
 
-  const menuSections = [
+  const toggleSection = (id: string) => {
+    setExpandedSections((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
+
+  const menuGroups: MenuGroup[] = [
     {
-      id: "inicio" as CanonicalTabId,
-      title: "1. Início",
-      subtitle: "Painel Geral do Jogador",
-      icon: LayoutDashboard,
-      color: "from-blue-500 to-indigo-600",
-      accentText: "text-blue-500",
-      badge: "Geral",
-      description: "Visão 360° do seu progresso, nível, XP, missões diárias e próximas atividades do IFES.",
-      subItems: [
-        { label: "Painel Geral", subView: undefined, icon: LayoutDashboard },
-        { label: "Missões Diárias", subView: "missoes", icon: Zap },
-        { label: "Próximas Atividades", subView: "atividades", icon: ListTodo },
-        { label: "Progresso & Nível", subView: "progresso", icon: Award },
+      title: "Acadêmico & Aprendizado",
+      items: [
+        {
+          id: "inicio",
+          label: "Início",
+          badge: "Painel Geral",
+          icon: LayoutDashboard,
+          description: "Visão geral, streak diário e próximas atividades",
+          subItems: [
+            { label: "Visão Geral", subView: undefined, icon: LayoutDashboard },
+            { label: "Missões Diárias", subView: "missoes", icon: Zap },
+            { label: "Próximos Prazos", subView: "atividades", icon: ListTodo },
+          ],
+        },
+        {
+          id: "estudar",
+          label: "Central Acadêmica IFES",
+          badge: "AVA IFES",
+          icon: BookOpen,
+          description: "Matérias, tarefas, avaliações, Anki e biblioteca",
+          subItems: [
+            { label: "Minhas Disciplinas", subView: "materias", icon: BookOpen },
+            { label: "Atividades & Prazos AVA", subView: "atividades", icon: ListTodo },
+            { label: "Avaliações & Notas", subView: "avaliacoes", icon: GraduationCap },
+            { label: "Flashcards Anki", subView: "flashcards", icon: Layers },
+            { label: "Métodos de Estudo (Pomodoro/Feynman)", subView: "metodos", icon: Timer },
+            { label: "Biblioteca Digital", subView: "biblioteca", icon: Library },
+            { label: "Dicionário Científico", subView: "dicionario", icon: BookA },
+            { label: "Sala de Estudos Virtual", subView: "sala_virtual", icon: Video },
+            { label: "Conexão AVA IFES", subView: "ifes", icon: Shield },
+          ],
+        },
+        {
+          id: "lumina",
+          label: "Lumina Tutora IA",
+          badge: "IA Socrática",
+          icon: Brain,
+          description: "Tire dúvidas conceituais com tutoria personalizada",
+          subItems: [
+            { label: "Conversar com Lumina", subView: undefined, icon: Brain },
+            { label: "Dúvidas Conceituais", subView: "socratico", icon: Sparkles },
+          ],
+        },
       ],
     },
     {
-      id: "estudar" as CanonicalTabId,
-      title: "2. Estudar",
-      subtitle: "Central Acadêmica Oficial",
-      icon: BookOpen,
-      color: "from-emerald-500 to-teal-600",
-      accentText: "text-emerald-500",
-      badge: "AVA IFES",
-      description: "Matérias matriculadas, ementas, atividades do Moodle, avaliações, notas e ferramentas de estudo.",
-      subItems: [
-        { label: "Minhas Matérias", subView: "materias", icon: BookOpen },
-        { label: "Atividades & Tarefas", subView: "atividades", icon: ListTodo },
-        { label: "Avaliações & Notas", subView: "avaliacoes", icon: Award },
-        { label: "Desempenho Acadêmico", subView: "desempenho", icon: History },
-        { label: "Organizador de Tarefas", subView: "tarefas", icon: ListTodo },
-        { label: "Agenda de Aulas", subView: "agenda", icon: Calendar },
-        { label: "Flashcards Anki", subView: "flashcards", icon: Layers },
-        { label: "Métodos Pomodoro", subView: "metodos", icon: Timer },
-        { label: "Biblioteca Digital", subView: "biblioteca", icon: Library },
-        { label: "Dicionário de Termos", subView: "dicionario", icon: BookA },
-        { label: "Sala de Estudos Virtual", subView: "sala_virtual", icon: Video },
+      title: "Vilas, Games & Comunidade",
+      items: [
+        {
+          id: "cidades",
+          label: "Vilas do Conhecimento",
+          badge: "Tela Cheia",
+          icon: Building2,
+          description: "Construa ilhas temáticas com monumentos interativos",
+          subItems: [
+            { label: "Jogar em Tela Cheia", subView: "fullscreen", icon: Maximize2 },
+            { label: "Construções da Vila", subView: "construcoes", icon: Sparkles },
+            { label: "Monumentos & Estrelas", subView: "monumentos", icon: Trophy },
+          ],
+        },
+        {
+          id: "games",
+          label: "Arena de Games",
+          badge: "Quizzes",
+          icon: Gamepad2,
+          description: "Quiz Battles, Desafios Mentais e Competições",
+          subItems: [
+            { label: "Quiz Battle com IA", subView: "quiz_battle", icon: Brain },
+            { label: "Jogo da Memória", subView: "memory_cards", icon: Layers },
+            { label: "Mestre das Palavras", subView: "word_master", icon: BookA },
+            { label: "Corrida Matemática", subView: "math_rush", icon: Timer },
+            { label: "Desafio Mental & Lógica", subView: "brain_challenge", icon: Sparkles },
+            { label: "Equipes & Batalhas", subView: "equipes", icon: Users },
+            { label: "Jornada 100 Níveis", subView: "jornada", icon: Flame },
+            { label: "Rankings da Instituição", subView: "rankings", icon: Trophy },
+          ],
+        },
+        {
+          id: "pet",
+          label: "Mascote 3D",
+          badge: "Cuidados",
+          icon: Heart,
+          description: "Alimente, brinque e evolua seu companheiro de estudos",
+          subItems: [
+            { label: "Cuidar & Alimentar", subView: "cuidar", icon: Heart },
+            { label: "Trocar ou Adotar Mascote", subView: "mascotes", icon: Sparkles },
+            { label: "Evolução & Bônus de XP", subView: "evolucao", icon: Award },
+          ],
+        },
+        {
+          id: "eventos",
+          label: "Eventos ao Vivo & Torneios",
+          badge: "Live",
+          icon: Trophy,
+          description: "Competições relâmpago e temporadas competitivas",
+          subItems: [
+            { label: "Eventos ao Vivo", subView: "live", icon: Sparkles },
+            { label: "Torneios em Destaque", subView: "torneios", icon: Trophy },
+            { label: "Temporada IFES", subView: "temporada", icon: Flame },
+          ],
+        },
+        {
+          id: "colecao",
+          label: "Coleção de Cartas & Baús",
+          badge: "Colecionáveis",
+          icon: Layers,
+          description: "Álbuns de figurinhas, baús de recompensas e trocas",
+          subItems: [
+            { label: "Álbum de Cartas", subView: "album", icon: Layers },
+            { label: "Abrir Baús de Recompensas", subView: "baus", icon: Sparkles },
+            { label: "Mercado de Trocas", subView: "trocas", icon: Award },
+          ],
+        },
       ],
     },
     {
-      id: "games" as CanonicalTabId,
-      title: "3. Games",
-      subtitle: "Arena de Jogos & Quizzes",
-      icon: Gamepad2,
-      color: "from-purple-500 to-violet-600",
-      accentText: "text-purple-500",
-      badge: "Gamificação",
-      description: "Quizzes com IA baseados nos conteúdos reais do IFES, minigames cognitivos e Jornada dos 100 Níveis.",
-      subItems: [
-        { label: "Quiz Battle com IA", subView: "quiz_battle", icon: Brain },
-        { label: "Jogo da Memória Acadêmico", subView: "memory_cards", icon: Layers },
-        { label: "Mestre das Palavras", subView: "word_master", icon: BookA },
-        { label: "Corrida Matemática", subView: "math_rush", icon: Timer },
-        { label: "Desafio Mental & Lógica", subView: "brain_challenge", icon: Sparkles },
-        { label: "Jornada dos 100 Níveis", subView: "jornada", icon: Flame },
-        { label: "Rankings & Placares", subView: "rankings", icon: Trophy },
-        { label: "Conquistas do Jogador", subView: "conquistas", icon: Award },
-      ],
-    },
-    {
-      id: "cidades" as CanonicalTabId,
-      title: "4. Cidades",
-      subtitle: "Cidades do Conhecimento",
-      icon: Building2,
-      color: "from-amber-500 to-orange-600",
-      accentText: "text-amber-500",
-      badge: "Construção",
-      description: "Construa e evolua cidades temáticas de cada disciplina investindo suas moedas de estudo.",
-      subItems: [
-        { label: "Visão Geral da Cidade", subView: undefined, icon: Building2 },
-        { label: "Construções & Upgrades", subView: "construcoes", icon: Sparkles },
-        { label: "Monumentos Históricos", subView: "monumentos", icon: Trophy },
-      ],
-    },
-    {
-      id: "eventos" as CanonicalTabId,
-      title: "5. Eventos",
-      subtitle: "IFES Live Events & Torneios",
-      icon: Trophy,
-      color: "from-rose-500 to-pink-600",
-      accentText: "text-rose-500",
-      badge: "Ao Vivo",
-      description: "Torneios semanais, temporadas competitivas, desafios relâmpago e eventos especiais com a turma.",
-      subItems: [
-        { label: "Torneios em Destaque", subView: "torneios", icon: Trophy },
-        { label: "Temporada Atual", subView: "temporada", icon: Flame },
-        { label: "Eventos Especiais", subView: "especiais", icon: Sparkles },
-      ],
-    },
-    {
-      id: "colecao" as CanonicalTabId,
-      title: "6. Coleção",
-      subtitle: "Álbuns, Cartas & Baús",
-      icon: Layers,
-      color: "from-cyan-500 to-blue-600",
-      accentText: "text-cyan-500",
-      badge: "Colecionáveis",
-      description: "Colecione cartas temáticas de professores, disciplinas e conceitos científicos. Abra baús de recompensas.",
-      subItems: [
-        { label: "Álbum de Cartas", subView: "album", icon: Layers },
-        { label: "Abrir Baús & Pacotes", subView: "baus", icon: Sparkles },
-        { label: "Mercado de Trocas", subView: "trocas", icon: Award },
-      ],
-    },
-    {
-      id: "perfil" as CanonicalTabId,
-      title: "7. Perfil",
-      subtitle: "Conta, Extrato & Ajustes",
-      icon: Users,
-      color: "from-slate-600 to-slate-800",
-      accentText: "text-slate-500",
-      badge: "Configurações",
-      description: "Estatísticas, extrato contábil de moedas, conquistas, amigos conectados, temas e acessibilidade.",
-      subItems: [
-        { label: "Perfil & Estatísticas", subView: "geral", icon: Users },
-        { label: "Extrato de Moedas & Carteira", subView: "extrato", icon: Coins },
-        { label: "Configurações Gerais", subView: "config", icon: Settings },
-        { label: "Acessibilidade & Inclusão", subView: "acessibilidade", icon: Eye },
-        { label: "Minha Instituição", subView: "instituicao", icon: Building2 },
+      title: "Conta & Ajustes do Sistema",
+      items: [
+        {
+          id: "perfil",
+          label: "Meu Perfil & Configurações",
+          badge: "Conta",
+          icon: Users,
+          description: "Cadastro de aluno, matrícula IFES e preferências",
+          subItems: [
+            { label: "Extrato de Moedas & Cashback", subView: "extrato", icon: Wallet },
+            { label: "Clube de Fidelidade", subView: "fidelidade", icon: Award },
+            { label: "Loja do Campus & Energia", subView: "loja", icon: Store },
+            { label: "Minha Instituição IFES", subView: "instituicao", icon: Building2 },
+            { label: "Ajustes de Tema & Sistema", subView: "config", icon: Settings },
+            { label: "Acessibilidade & Inclusão", subView: "acessibilidade", icon: Eye },
+            { label: "Notificações", subView: "notificacoes", icon: Zap },
+          ],
+        },
       ],
     },
   ];
 
+  // Filtro de busca instantâneo
+  const filteredGroups = useMemo(() => {
+    if (!termoBusca.trim()) return menuGroups;
+    const q = termoBusca.toLowerCase();
+
+    return menuGroups
+      .map((group) => {
+        const matchingItems = group.items.filter((item) => {
+          const matchLabel = item.label.toLowerCase().includes(q);
+          const matchDesc = item.description?.toLowerCase().includes(q);
+          const matchSub = item.subItems?.some((sub) => sub.label.toLowerCase().includes(q));
+          return matchLabel || matchDesc || matchSub;
+        });
+
+        return {
+          ...group,
+          items: matchingItems,
+        };
+      })
+      .filter((group) => group.items.length > 0);
+  }, [termoBusca]);
+
+  if (!isOpen) return null;
+
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 overflow-hidden select-none animate-in fade-in duration-200">
+      {/* 1. Backdrop com efeito de vidro fosco suave */}
       <div
-        className="w-full max-w-4xl max-h-[92vh] sm:max-h-[85vh] bg-[var(--app-card)] border border-[var(--app-border)] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity cursor-pointer"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      {/* 2. Side Drawer Executivo (Estilo Linear / Apple / Notion) */}
+      <aside
+        role="dialog"
+        aria-label="Menu de Navegação Geral"
+        aria-modal="true"
+        className="fixed inset-y-0 left-0 w-full sm:w-[400px] max-w-[88vw] bg-[var(--app-card)] border-r border-[var(--app-border)] shadow-2xl flex flex-col z-50 overflow-hidden animate-in slide-in-from-left duration-200"
       >
-        {/* Cabeçalho do Menu Central */}
+        {/* Topo do Drawer: Logo e Botão de Fechar */}
         <div className="px-5 py-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[var(--app-primary)] to-amber-500 flex items-center justify-center text-white font-black text-lg shadow-sm">
-              M
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[var(--app-primary)] to-amber-500 text-white font-black text-sm flex items-center justify-center shadow-xs">
+              IF
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-black text-lg text-[var(--app-text)] leading-tight">
-                  Central de Todos os Menus
-                </h3>
-                <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-[var(--app-primary)]/10 text-[var(--app-primary)] border border-[var(--app-primary)]/20">
-                  7 Áreas
-                </span>
-              </div>
-              <p className="text-xs text-[var(--app-text-muted)]">
-                Estrutura de navegação organizada e independente do APP IFES
-              </p>
+              <span className="font-black text-sm text-[var(--app-text)] block leading-tight">
+                APP IFES
+              </span>
+              <span className="text-[11px] text-[var(--app-text-muted)] font-medium">
+                Menu de Navegação
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Toggle Modo Foco */}
-            <button
-              onClick={() => onToggleModoFoco(!modoFoco)}
-              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                modoFoco
-                  ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
-                  : "border-[var(--app-border)] text-[var(--app-text-muted)] hover:bg-[var(--app-card-secondary)]"
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Modo Foco: {modoFoco ? "Ligado" : "Desligado"}</span>
-            </button>
-
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-border)]/50 transition cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] transition cursor-pointer"
               aria-label="Fechar menu"
+              title="Fechar (ESC)"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Barra de Status Rápida do Estudante */}
-        <div className="px-5 py-2.5 bg-[var(--app-bg)]/80 border-b border-[var(--app-border)] flex items-center justify-between text-xs font-semibold text-[var(--app-text-muted)] shrink-0">
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 text-[var(--app-text)]">
-              <Award className="w-4 h-4 text-indigo-500" />
-              Nível {userLevel}
+        {/* Mini-Card do Estudante: Nível, Moedas e Energia */}
+        <div className="px-5 py-3 border-b border-[var(--app-border)] bg-[var(--app-bg)]/60 flex items-center justify-between gap-2 shrink-0 text-xs">
+          <div className="flex items-center gap-2 font-bold text-[var(--app-text)]">
+            <Award className="w-4 h-4 text-indigo-500 shrink-0" />
+            <span>Nível {userLevel}</span>
+          </div>
+
+          <div className="flex items-center gap-3 font-mono font-bold">
+            <span className="flex items-center gap-1 text-amber-500">
+              <Coins className="w-3.5 h-3.5" />
+              {userCoins}🪙
             </span>
-            <span className="flex items-center gap-1.5 text-amber-500 font-bold">
-              <Coins className="w-4 h-4" />
-              {userCoins} Moedas
-            </span>
-            <span className="flex items-center gap-1.5 text-blue-500 font-bold">
-              <Zap className="w-4 h-4" />
-              {userEnergy} Energia
+            <span className="flex items-center gap-1 text-blue-500">
+              <Zap className="w-3.5 h-3.5 fill-blue-500" />
+              {userEnergy}⚡
             </span>
           </div>
-          <span className="text-[11px] text-[var(--app-text-muted)] hidden sm:inline">
-            Clique em qualquer área ou atalho abaixo para navegar diretamente
-          </span>
         </div>
 
-        {/* Grid de Seções de Menus com Scroll */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {menuSections.map((sec) => {
-              const isActive = currentTab === sec.id;
-              const Icon = sec.icon;
+        {/* Campo de Busca Rápida */}
+        <div className="p-3 border-b border-[var(--app-border)] shrink-0">
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)] pointer-events-none" />
+            <input
+              type="text"
+              value={termoBusca}
+              onChange={(e) => setTermoBusca(e.target.value)}
+              placeholder="Buscar páginas, matérias, tarefas..."
+              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-[var(--app-card-secondary)] border border-[var(--app-border)] text-[var(--app-text)] placeholder-[var(--app-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)] transition"
+            />
+            {termoBusca && (
+              <button
+                type="button"
+                onClick={() => setTermoBusca("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text)] cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
 
-              return (
-                <div
-                  key={sec.id}
-                  className={`p-4 rounded-2xl border transition flex flex-col justify-between ${
-                    isActive
-                      ? "border-[var(--app-primary)] bg-[var(--app-primary)]/5 shadow-sm ring-1 ring-[var(--app-primary)]/30"
-                      : "border-[var(--app-border)] bg-[var(--app-card)] hover:border-[var(--app-primary)]/40 hover:bg-[var(--app-card-secondary)]/40"
-                  }`}
-                >
-                  <div>
-                    {/* Header da Seção */}
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-10 h-10 rounded-xl bg-gradient-to-tr ${sec.color} flex items-center justify-center text-white font-bold shadow-xs shrink-0`}
-                        >
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-black text-base text-[var(--app-text)] leading-tight">
-                              {sec.title}
-                            </h4>
-                            <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-md bg-[var(--app-card-secondary)] text-[var(--app-text-muted)] border border-[var(--app-border)]">
-                              {sec.badge}
-                            </span>
-                          </div>
-                          <span className="text-xs text-[var(--app-text-muted)] font-medium">
-                            {sec.subtitle}
-                          </span>
-                        </div>
-                      </div>
+        {/* Lista de Navegação Principal */}
+        <nav
+          className="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar"
+          aria-label="Lista de Menus"
+        >
+          {filteredGroups.length === 0 ? (
+            <div className="py-12 text-center space-y-1">
+              <p className="text-xs font-bold text-[var(--app-text)]">
+                Nenhum menu encontrado para "{termoBusca}"
+              </p>
+              <p className="text-[11px] text-[var(--app-text-muted)]">
+                Tente buscar por "matérias", "vilas", "games" ou "carteira".
+              </p>
+            </div>
+          ) : (
+            filteredGroups.map((group, gIdx) => (
+              <div key={gIdx} className="space-y-1">
+                {/* Título de Categoria em Tipografia Limpa Sem Pílulas */}
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-text-muted)] px-2.5 block mb-1">
+                  {group.title}
+                </span>
 
-                      {/* Botão Principal de Abrir Aba */}
-                      <button
-                        type="button"
-                        onClick={() => handleSelect(sec.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1 shrink-0 ${
-                          isActive
-                            ? "bg-[var(--app-primary)] text-white shadow-xs"
-                            : "bg-[var(--app-card-secondary)] text-[var(--app-text)] hover:bg-[var(--app-primary)] hover:text-white"
-                        }`}
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const isActive = currentTab === item.id;
+                    const Icon = item.icon;
+                    const hasSubItems = item.subItems && item.subItems.length > 0;
+                    const isExpanded = expandedSections[item.id] || Boolean(termoBusca.trim());
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-xl overflow-hidden transition-colors"
                       >
-                        <span>{isActive ? "Aba Atual" : "Acessar"}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        {/* Linha Principal do Item */}
+                        <div
+                          className={`flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition ${
+                            isActive
+                              ? "bg-[var(--app-primary)] text-white shadow-xs font-black"
+                              : "text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] font-semibold"
+                          }`}
+                          onClick={() => handleSelect(item.id)}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Icon className={`w-4.5 h-4.5 shrink-0 ${isActive ? "text-white" : "text-[var(--app-primary)]"}`} />
+                            <div className="min-w-0">
+                              <span className="text-xs block truncate leading-tight">
+                                {item.label}
+                              </span>
+                              {item.description && !isActive && (
+                                <span className="text-[10px] text-[var(--app-text-muted)] block truncate leading-none mt-0.5">
+                                  {item.description}
+                                </span>
+                              )}
+                            </div>
+                          </div>
 
-                    <p className="text-xs text-[var(--app-text-muted)] mb-3 leading-relaxed">
-                      {sec.description}
-                    </p>
-                  </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {item.badge && !isActive && (
+                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-[var(--app-card-secondary)] text-[var(--app-text-muted)] border border-[var(--app-border)]">
+                                {item.badge}
+                              </span>
+                            )}
 
-                  {/* Sub-itens Rápidos */}
-                  <div className="pt-2.5 border-t border-[var(--app-border)]/60">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-[var(--app-text-muted)] block mb-1.5">
-                      Atalhos Rápidos:
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {sec.subItems.map((sub, idx) => {
-                        const SubIcon = sub.icon;
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => handleSelect(sec.id, sub.subView)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--app-card-secondary)] hover:bg-[var(--app-primary)]/15 hover:text-[var(--app-primary)] border border-[var(--app-border)] text-[var(--app-text)] transition cursor-pointer"
-                          >
-                            <SubIcon className="w-3 h-3 text-[var(--app-text-muted)]" />
-                            <span>{sub.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                            {hasSubItems && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSection(item.id);
+                                }}
+                                className={`w-6 h-6 rounded-md flex items-center justify-center transition cursor-pointer ${
+                                  isActive
+                                    ? "hover:bg-white/20 text-white"
+                                    : "hover:bg-[var(--app-border)]/50 text-[var(--app-text-muted)]"
+                                }`}
+                                aria-label="Expandir sub-menus"
+                              >
+                                {isExpanded ? (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Sub-itens em Linhas Limpas (Accordion) */}
+                        {hasSubItems && isExpanded && (
+                          <div className="pl-9 pr-2 py-1 space-y-0.5 border-l-2 border-[var(--app-border)] ml-5 mt-1 mb-1 animate-in fade-in duration-150">
+                            {item.subItems!.map((sub, sIdx) => {
+                              const SubIcon = sub.icon;
+                              return (
+                                <button
+                                  key={sIdx}
+                                  type="button"
+                                  onClick={() => handleSelect(item.id, sub.subView)}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-primary)] hover:bg-[var(--app-primary)]/10 transition cursor-pointer flex items-center gap-2"
+                                >
+                                  <SubIcon className="w-3 h-3 text-[var(--app-text-muted)] shrink-0" />
+                                  <span className="truncate">{sub.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+            ))
+          )}
+        </nav>
 
-        {/* Rodapé Informativo */}
-        <div className="px-5 py-3 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)]/40 flex items-center justify-between text-xs text-[var(--app-text-muted)] shrink-0">
-          <span>Pressione <kbd className="px-1.5 py-0.5 rounded bg-[var(--app-card)] border text-[10px] font-mono">ESC</kbd> para fechar</span>
+        {/* Rodapé do Menu: Modo Foco e Logout */}
+        <div className="p-3 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)]/30 space-y-2 shrink-0">
+          {/* Toggle Modo Foco */}
           <button
             type="button"
-            onClick={onClose}
-            className="font-bold text-[var(--app-primary)] hover:underline cursor-pointer"
+            onClick={() => onToggleModoFoco(!modoFoco)}
+            className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between border transition cursor-pointer ${
+              modoFoco
+                ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                : "bg-[var(--app-card)] border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)]"
+            }`}
           >
-            Continuar no App
+            <div className="flex items-center gap-2">
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Modo Foco</span>
+            </div>
+            <span className="text-[10px] uppercase font-bold">
+              {modoFoco ? "Ativo" : "Inativo"}
+            </span>
           </button>
+
+          {/* Sair da Conta (se handler fornecido) */}
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sair da Conta</span>
+            </button>
+          )}
+
+          <div className="text-center pt-1">
+            <span className="text-[10px] text-[var(--app-text-muted)] font-mono">
+              APP IFES • Brain Studio
+            </span>
+          </div>
         </div>
-      </div>
+      </aside>
     </div>
   );
 };

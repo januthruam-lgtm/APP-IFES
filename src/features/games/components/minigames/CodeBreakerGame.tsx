@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
+import { markAcademicItemAsPresented } from "../../services/academicGameBankService";
 
 interface CodeBreakerGameProps {
   userId: string;
@@ -29,10 +31,13 @@ interface GuessRow {
 }
 
 export const CodeBreakerGame: React.FC<CodeBreakerGameProps> = ({
+  userId,
   sessionToken,
   onFinishGame,
   onExit,
 }) => {
+  const [selectedCourse, setSelectedCourse] = useState<string>("Informática Aplicada à Gestão");
+  const [selectedTopic, setSelectedTopic] = useState<string>("Segurança da Informação e Criptografia");
   const [secretCode, setSecretCode] = useState<number[]>([]);
   const [guesses, setGuesses] = useState<GuessRow[]>([]);
   const [currentInput, setCurrentInput] = useState<number[]>([]);
@@ -82,6 +87,30 @@ export const CodeBreakerGame: React.FC<CodeBreakerGameProps> = ({
     );
   };
 
+  // Suporte a teclado físico no computador (Desktop / PC)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
+        return;
+      }
+      if (isWon || isGameOver) return;
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleSubmitGuess();
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        handleBackspace();
+      } else if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handlePressDigit(parseInt(e.key, 10));
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [currentInput, guesses, isWon, isGameOver, secretCode]);
+
   const handleSubmitGuess = () => {
     if (currentInput.length !== CODE_LENGTH) return;
 
@@ -105,6 +134,14 @@ export const CodeBreakerGame: React.FC<CodeBreakerGameProps> = ({
     const nextGuesses = [...guesses, newRow];
     setGuesses(nextGuesses);
     setCurrentInput([]);
+
+    markAcademicItemAsPresented(
+      userId,
+      selectedCourse,
+      selectedTopic,
+      "code_breaker",
+      `Tentativa de decodificação: ${currentInput.join("")}`
+    );
 
     if (exact === CODE_LENGTH) {
       // Vitória
@@ -144,8 +181,8 @@ export const CodeBreakerGame: React.FC<CodeBreakerGameProps> = ({
             <KeyRound className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Code Breaker</h3>
-            <span className="text-xs text-[var(--app-text-muted)]">Nível 16 • Criptoanálise & Dedução</span>
+            <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Code Breaker • AVA IFES</h3>
+            <span className="text-xs text-[var(--app-text-muted)]">Criptoanálise & Algoritmos de {selectedCourse}</span>
           </div>
         </div>
 
@@ -166,6 +203,17 @@ export const CodeBreakerGame: React.FC<CodeBreakerGameProps> = ({
             Sair
           </button>
         </div>
+      </div>
+
+      {/* Seletor Curricular AVA IFES */}
+      <div className="p-3 border-b border-[var(--app-border)] bg-[var(--app-bg)]/60">
+        <AcademicTopicSelectorBar
+          selectedSubject={selectedCourse}
+          onSubjectChange={setSelectedCourse}
+          selectedTopic={selectedTopic}
+          onTopicChange={setSelectedTopic}
+          compact={true}
+        />
       </div>
 
       {/* Regras e Tentativas Restantes */}

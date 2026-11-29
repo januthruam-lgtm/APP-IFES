@@ -87,8 +87,8 @@ export const CardPackOpenerModal: React.FC<CardPackOpenerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl animate-in fade-in duration-300">
-      <div className="relative w-full max-w-2xl bg-slate-950 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-100 flex flex-col items-center text-center overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl animate-in fade-in duration-300 overflow-y-auto">
+      <div className="relative w-full max-w-2xl max-h-[92dvh] my-auto bg-slate-950 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-100 flex flex-col items-center text-center overflow-y-auto">
         {/* Glow de fundo */}
         <div
           className="absolute inset-0 opacity-20 pointer-events-none blur-3xl"

@@ -47,7 +47,7 @@ import { StudyRoomVirtualTab } from "../StudyRoomVirtualTab";
 import { IfesAvaTab } from "../IfesAvaTab";
 import { ExcluidosView } from "../../../features/excluidos/components/ExcluidosView";
 import { moverParaExcluidos, isItemExcluido } from "../../../features/excluidos/services/excluidosService";
-import { loadSyncedAssignments } from "../../../utils/courseSync";
+import { loadSyncedAssignments, loadSyncedCourses } from "../../../utils/courseSync";
 import { avaApiClient, AvaSection } from "../../../utils/avaApi";
 import { getCourseParticipants, CourseMember } from "../../../utils/courseParticipants";
 
@@ -115,22 +115,32 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
   // Seletor de seção acadêmica principal (PARTE 1.2 / Bloco 6)
   const [activeSection, setActiveSection] = useState<AcademicMainSection>(() => {
     if (initialSubView === "excluidos" || initialSubView === "lixeira") return "excluidos";
-    if (initialSubView === "atividades" || initialSubView === "tarefas") return "atividades";
+    if (initialSubView === "atividades") return "atividades";
     if (initialSubView === "avaliacoes" || initialSubView === "notas") return "avaliacoes";
     if (initialSubView === "desempenho" || initialSubView === "historico") return "desempenho";
-    if (initialSubView && ["agenda", "flashcards", "metodos", "biblioteca", "dicionario", "sala_virtual", "ifes"].includes(initialSubView)) {
+    if (
+      initialSubView &&
+      ["tarefas", "tasks", "agenda", "flashcards", "metodos", "biblioteca", "dicionario", "sala_virtual", "sala-virtual", "ifes", "ava", "ferramentas", "quiz-arquivo"].includes(initialSubView)
+    ) {
       return "ferramentas";
     }
     return "materias";
   });
 
   // Ferramenta de apoio ativa
-  const [activeTool, setActiveTool] = useState<AcademicToolId>(() => {
-    if (initialSubView && ["tarefas", "agenda", "flashcards", "metodos", "biblioteca", "dicionario", "sala_virtual", "ifes"].includes(initialSubView)) {
-      return initialSubView as AcademicToolId;
+  const resolveToolFromSubView = (sub?: string): AcademicToolId => {
+    if (!sub) return "tarefas";
+    if (sub === "tasks" || sub === "tarefas") return "tarefas";
+    if (sub === "sala-virtual" || sub === "sala_virtual") return "sala_virtual";
+    if (sub === "ava" || sub === "ifes") return "ifes";
+    if (sub === "quiz-arquivo") return "metodos";
+    if (["agenda", "flashcards", "metodos", "biblioteca", "dicionario"].includes(sub)) {
+      return sub as AcademicToolId;
     }
     return "tarefas";
-  });
+  };
+
+  const [activeTool, setActiveTool] = useState<AcademicToolId>(() => resolveToolFromSubView(initialSubView));
 
   // Sub-aba interna da disciplina selecionada (PARTE 6.1)
   const [materiaSubTab, setMateriaSubTab] = useState<"atividades" | "materiais" | "avaliacoes" | "participantes">("atividades");
@@ -150,7 +160,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
     if (!initialSubView) return;
     if (initialSubView === "excluidos" || initialSubView === "lixeira") {
       setActiveSection("excluidos");
-    } else if (initialSubView === "materias") {
+    } else if (initialSubView === "materias" || initialSubView === "disciplinas") {
       setActiveSection("materias");
     } else if (initialSubView === "atividades") {
       setActiveSection("atividades");
@@ -158,10 +168,14 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
       setActiveSection("avaliacoes");
     } else if (initialSubView === "desempenho" || initialSubView === "historico") {
       setActiveSection("desempenho");
-    } else if (["tarefas", "agenda", "flashcards", "metodos", "biblioteca", "dicionario", "sala_virtual", "ifes", "ferramentas"].includes(initialSubView)) {
+    } else if (
+      ["tarefas", "tasks", "agenda", "flashcards", "metodos", "biblioteca", "dicionario", "sala_virtual", "sala-virtual", "ifes", "ava", "ferramentas", "quiz-arquivo"].includes(
+        initialSubView
+      )
+    ) {
       setActiveSection("ferramentas");
       if (initialSubView !== "ferramentas") {
-        setActiveTool(initialSubView as AcademicToolId);
+        setActiveTool(resolveToolFromSubView(initialSubView));
       }
     }
   }, [initialSubView]);
@@ -277,8 +291,8 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
 
   const handleOpenEditCourse = (course: CourseTrack) => {
     setCourseModalMode("edit");
-    setCourseFormTitle(course.title);
-    setCourseFormCode(course.code || "");
+    setCourseFormTitle(course.title || course.name || "");
+    setCourseFormCode((course as any).code || "");
     setCourseFormCategory(course.category || "IFES");
     setCourseFormIcon(course.icon || "📚");
     setCourseFormDesc(course.description || "");
@@ -303,13 +317,16 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
       const trackNovo: CourseTrack = {
         id: novoId,
         title: nova.name,
-        code: nova.code,
-        category: nova.category,
-        icon: nova.icon,
-        description: nova.description,
-        modulesCount: 0,
-        progress: 0,
-      } as any;
+        name: nova.name,
+        category: (nova as any).category || "Geral",
+        icon: (nova as any).icon || "📚",
+        description: (nova as any).description || "",
+        color: "from-blue-500 to-indigo-600",
+        accentBg: "bg-blue-500/10",
+        tags: [],
+        modules: [],
+        ...(nova.code ? { code: nova.code } : {}),
+      } as CourseTrack;
 
       if (onUpdateCourses) {
         onUpdateCourses([nova, ...ifesCourses]);
@@ -329,11 +346,12 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
       const trackAtualizado: CourseTrack = {
         ...currentCourse,
         title: atualizada.name,
-        code: atualizada.code,
-        category: atualizada.category,
-        icon: atualizada.icon,
-        description: atualizada.description,
-      };
+        name: atualizada.name,
+        category: (atualizada as any).category || currentCourse.category,
+        icon: (atualizada as any).icon || currentCourse.icon,
+        description: (atualizada as any).description || "",
+        ...(atualizada.code ? { code: atualizada.code } : {}),
+      } as CourseTrack;
 
       if (onUpdateCourses) {
         onUpdateCourses(ifesCourses.map((c) => (c.id === currentCourse.id ? atualizada : c)));
@@ -346,7 +364,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
 
   // Lista de matérias filtradas para o menu lateral (removendo as com soft delete)
   const filteredCourses = useMemo(() => {
-    const ativas = courses.filter((c) => !isItemExcluido(c.id, c.title, c.code));
+    const ativas = courses.filter((c) => !isItemExcluido(c.id, c.title, (c as any).code));
     if (!courseSearchTerm.trim()) return ativas;
     const term = courseSearchTerm.toLowerCase();
     return ativas.filter(
@@ -372,7 +390,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
   return (
     <div className="flex flex-col min-h-full pb-8">
       {/* 1. Header & Seletor de Áreas Acadêmicas (PARTE 1.2) */}
-      <div className="bg-[var(--app-card)] border-b border-[var(--app-border)] px-4 sm:px-8 py-3 sticky top-0 z-20 backdrop-blur-md">
+      <div className="bg-[var(--app-card)] border-b border-[var(--app-border)] px-4 sm:px-8 py-3 relative sm:sticky sm:top-[56px] z-20 backdrop-blur-md">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-[var(--app-primary)]/10 text-[var(--app-primary)] flex items-center justify-center font-bold">
@@ -437,20 +455,31 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
             {/* 1A. Navegação Lateral das Matérias (Fixa e scrollable no Desktop, carrossel no Mobile) */}
             <aside className="w-full md:w-80 shrink-0 bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-4 space-y-4 shadow-xs">
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="font-black text-sm text-[var(--app-text)] flex items-center gap-1.5">
                     <BookOpen className="w-4 h-4 text-[var(--app-primary)]" />
-                    <span>Disciplinas ({courses.length})</span>
+                    <span>Disciplinas ({filteredCourses.length})</span>
                   </h3>
-                  {user.ifesAccount?.connected && (
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={onOpenAvaConnect}
-                      className="text-[10px] text-[var(--app-primary)] font-bold hover:underline"
+                      onClick={handleOpenCreateCourse}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--app-primary)]/10 text-[var(--app-primary)] hover:bg-[var(--app-primary)] hover:text-white text-[11px] font-bold transition cursor-pointer"
+                      title="Criar nova matéria"
                     >
-                      Sincronizar
+                      <Plus className="w-3 h-3" />
+                      <span>Nova</span>
                     </button>
-                  )}
+                    {user.ifesAccount?.connected && (
+                      <button
+                        type="button"
+                        onClick={onOpenAvaConnect}
+                        className="text-[11px] text-[var(--app-primary)] font-bold hover:underline cursor-pointer"
+                      >
+                        Sincronizar
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Busca rápida de disciplinas */}
@@ -535,7 +564,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
             </aside>
 
             {/* 1B. Workspace Principal da Matéria Selecionada (Horizontal, sem módulos) */}
-            <main className="flex-1 w-full space-y-6">
+            <section className="flex-1 min-w-0 w-full space-y-6">
               {currentCourse && currentCourse.id !== "empty-course" ? (
                 <>
                   {/* Cabeçalho da Disciplina Selecionada */}
@@ -553,17 +582,28 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                         </div>
                       </div>
 
-                      {onDeleteCourse && (
+                      <div className="flex items-center gap-2 self-start">
                         <button
                           type="button"
-                          onClick={() => onDeleteCourse(currentCourse.id)}
-                          className="px-3 py-1.5 rounded-xl border border-rose-500/20 text-rose-500 hover:bg-rose-500/10 text-xs font-bold transition flex items-center gap-1.5 self-start cursor-pointer"
-                          title="Excluir disciplina persistentemente"
+                          onClick={() => handleOpenEditCourse(currentCourse)}
+                          className="px-3 py-1.5 rounded-xl border border-[var(--app-border)] text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                          title="Editar informações da disciplina"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Excluir Matéria</span>
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Editar</span>
                         </button>
-                      )}
+                        {onDeleteCourse && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCourse(currentCourse.id)}
+                            className="px-3 py-1.5 rounded-xl border border-rose-500/20 text-rose-500 hover:bg-rose-500/10 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                            title="Excluir disciplina persistentemente"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Excluir Matéria</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <p className="text-xs sm:text-sm text-[var(--app-text-muted)] leading-relaxed max-w-3xl">
@@ -740,7 +780,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                   )}
                 </div>
               )}
-            </main>
+            </section>
           </div>
         )}
 
@@ -778,57 +818,71 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
 
             {/* Métricas Principais */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
-                  <span>Atividades Concluídas</span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                </div>
-                <div className="text-2xl font-mono font-black text-[var(--app-text)]">
-                  {allAssignments.filter((a) => a.status === "submitted" || a.status === "graded").length} / {allAssignments.length}
-                </div>
-                <span className="text-[10px] text-emerald-500 font-semibold">
-                  Taxa de entrega no prazo: 92%
-                </span>
-              </div>
+              {(() => {
+                const delivered = allAssignments.filter((a) => a.status === "submitted" || a.status === "graded").length;
+                const deliveryPct = allAssignments.length > 0 ? Math.round((delivered / allAssignments.length) * 100) : 0;
+                const avgProgress =
+                  ifesCourses.length > 0
+                    ? Math.round(ifesCourses.reduce((acc, c) => acc + (c.progressPercent || 0), 0) / ifesCourses.length)
+                    : 0;
+                return (
+                  <>
+                    <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
+                        <span>Atividades Concluídas</span>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      </div>
+                      <div className="text-2xl font-mono font-black text-[var(--app-text)]">
+                        {delivered} / {allAssignments.length}
+                      </div>
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                        {allAssignments.length > 0
+                          ? `Taxa de conclusão: ${deliveryPct}%`
+                          : "Nenhuma atividade sincronizada"}
+                      </span>
+                    </div>
 
-              <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
-                  <span>Disciplinas Ativas</span>
-                  <BookOpen className="w-4 h-4 text-blue-500" />
-                </div>
-                <div className="text-2xl font-mono font-black text-[var(--app-text)]">
-                  {courses.length}
-                </div>
-                <span className="text-[10px] text-[var(--app-text-muted)]">
-                  Grade curricular do período
-                </span>
-              </div>
+                    <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
+                        <span>Disciplinas Ativas</span>
+                        <BookOpen className="w-4 h-4 text-blue-500" />
+                      </div>
+                      <div className="text-2xl font-mono font-black text-[var(--app-text)]">
+                        {filteredCourses.length}
+                      </div>
+                      <span className="text-[10px] text-[var(--app-text-muted)]">
+                        Grade curricular do período
+                      </span>
+                    </div>
 
-              <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
-                  <span>Ofensiva de Estudos</span>
-                  <Timer className="w-4 h-4 text-amber-500" />
-                </div>
-                <div className="text-2xl font-mono font-black text-amber-500">
-                  {user.streakDays || 1} dias
-                </div>
-                <span className="text-[10px] text-amber-600 dark:text-amber-400">
-                  Sequência diária ativa
-                </span>
-              </div>
+                    <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
+                        <span>Ofensiva de Estudos</span>
+                        <Timer className="w-4 h-4 text-amber-500" />
+                      </div>
+                      <div className="text-2xl font-mono font-black text-amber-500">
+                        {user.streakDays || 1} dias
+                      </div>
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                        Sequência diária ativa
+                      </span>
+                    </div>
 
-              <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
-                  <span>Média Global Estimada</span>
-                  <Award className="w-4 h-4 text-purple-500" />
-                </div>
-                <div className="text-2xl font-mono font-black text-purple-600 dark:text-purple-400">
-                  8.4 / 10
-                </div>
-                <span className="text-[10px] text-purple-500">
-                  Aproveitamento excelente
-                </span>
-              </div>
+                    <div className="p-5 rounded-3xl bg-[var(--app-card)] border border-[var(--app-border)] shadow-xs space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-[var(--app-text-muted)]">
+                        <span>Progresso Médio nas Matérias</span>
+                        <Award className="w-4 h-4 text-purple-500" />
+                      </div>
+                      <div className="text-2xl font-mono font-black text-purple-600 dark:text-purple-400">
+                        {avgProgress}%
+                      </div>
+                      <span className="text-[10px] text-purple-600 dark:text-purple-400">
+                        {ifesCourses.length > 0 ? "Calculado sobre o AVA IFES" : "Sincronize o AVA para acompanhar"}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             {/* Boletim Completo */}
@@ -961,14 +1015,139 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
             <ExcluidosView
               userId={user?.id || user?.uid || "local_user"}
               onItemRestaurado={() => {
-                if (onResetCourses) {
-                  // Revalida lista de matérias
+                if (onUpdateCourses) {
+                  onUpdateCourses(loadSyncedCourses());
                 }
+                setAllAssignments(loadSyncedAssignments());
               }}
             />
           </div>
         )}
       </div>
+
+      {/* Modal Criar / Editar Matéria */}
+      {isCourseModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
+          onClick={() => setIsCourseModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={courseModalMode === "create" ? "Nova Matéria" : "Editar Matéria"}
+            className="w-full max-w-md my-auto max-h-[92dvh] overflow-y-auto bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--app-border)] pb-3">
+              <h3 className="text-base font-black text-[var(--app-text)]">
+                {courseModalMode === "create" ? "Criar Nova Matéria" : "Editar Matéria"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCourseModalOpen(false)}
+                className="p-1.5 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCourseModal} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--app-text)] block">
+                  Nome da Disciplina *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={courseFormTitle}
+                  onChange={(e) => setCourseFormTitle(e.target.value)}
+                  placeholder="Ex: Cálculo Diferencial e Integral I"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] text-sm text-[var(--app-text)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[var(--app-text)] block">
+                    Categoria / Área
+                  </label>
+                  <input
+                    type="text"
+                    value={courseFormCategory}
+                    onChange={(e) => setCourseFormCategory(e.target.value)}
+                    placeholder="Ex: Exatas, IFES"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] text-sm text-[var(--app-text)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[var(--app-text)] block">
+                    Sigla / Código
+                  </label>
+                  <input
+                    type="text"
+                    value={courseFormCode}
+                    onChange={(e) => setCourseFormCode(e.target.value)}
+                    placeholder="Ex: MAT-101"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] text-sm text-[var(--app-text)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--app-text)] block">
+                  Ícone
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {["📚", "🧮", "🧪", "💻", "📐", "🌍", "📖", "⚡"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setCourseFormIcon(emoji)}
+                      className={`w-10 h-10 rounded-xl text-lg flex items-center justify-center border transition cursor-pointer ${
+                        courseFormIcon === emoji
+                          ? "border-[var(--app-primary)] bg-[var(--app-primary)]/15"
+                          : "border-[var(--app-border)] bg-[var(--app-bg)]"
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--app-text)] block">
+                  Descrição / Ementa Resumida
+                </label>
+                <textarea
+                  rows={3}
+                  value={courseFormDesc}
+                  onChange={(e) => setCourseFormDesc(e.target.value)}
+                  placeholder="Tópicos principais, objetivos ou observações..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] text-sm text-[var(--app-text)] focus:outline-none focus:ring-2 focus:ring-[var(--app-primary)] resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCourseModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-[var(--app-border)] text-xs font-bold text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[var(--app-primary)] text-white text-xs font-black hover:opacity-90 cursor-pointer"
+                >
+                  {courseModalMode === "create" ? "Criar Matéria" : "Salvar Alterações"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

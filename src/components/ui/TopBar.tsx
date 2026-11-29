@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, Search, Bell, Zap, Coins, Menu, Compass } from "lucide-react";
+import { ArrowLeft, Search, Bell, Zap, Coins, Menu, Compass, Sun, Moon, Settings, Building2 } from "lucide-react";
 
 export interface TopBarProps {
   title: string;
@@ -13,6 +13,11 @@ export interface TopBarProps {
   onOpenSearch?: () => void;
   onOpenNotifications?: () => void;
   onOpenAllMenus?: () => void;
+  onToggleTheme?: () => void;
+  themeMode?: "claro" | "escuro";
+  onOpenSettings?: () => void;
+  onOpenAvaConnect?: () => void;
+  isAvaConnected?: boolean;
   unreadNotificationsCount?: number;
   className?: string;
 }
@@ -29,6 +34,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenSearch,
   onOpenNotifications,
   onOpenAllMenus,
+  onToggleTheme,
+  themeMode = "claro",
+  onOpenSettings,
+  onOpenAvaConnect,
+  isAvaConnected = false,
   unreadNotificationsCount = 0,
   className = "",
 }) => {
@@ -42,11 +52,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenAllMenus}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)]"
-            aria-label="Abrir central de todos os menus"
-            title="Todos os Menus do App"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-[var(--app-text)] bg-[var(--app-card)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] shadow-xs transition active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)]"
+            aria-label="Menu Principal"
+            title="Abrir Menu"
           >
-            <Menu className="w-5 h-5 text-[var(--app-primary)]" />
+            <Menu className="w-5 h-5 text-[var(--app-text)]" />
           </button>
         )}
 
@@ -96,6 +106,42 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="font-mono text-[11px] sm:text-xs">{coins}</span>
         </button>
 
+        {/* Status & Conexão Rápida AVA IFES */}
+        {onOpenAvaConnect && (
+          <button
+            type="button"
+            onClick={onOpenAvaConnect}
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border transition cursor-pointer select-none ${
+              isAvaConnected
+                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
+                : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20 animate-pulse"
+            }`}
+            title={isAvaConnected ? "AVA IFES Conectado" : "Conectar AVA IFES"}
+            aria-label="Conexão AVA IFES"
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{isAvaConnected ? "AVA IFES" : "Conectar AVA"}</span>
+            <span className={`w-2 h-2 rounded-full ${isAvaConnected ? "bg-emerald-500" : "bg-amber-500"}`} />
+          </button>
+        )}
+
+        {/* Alternância de Tema Instantânea (Claro / Escuro) - Visível a partir de sm */}
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="hidden sm:flex w-9 h-9 rounded-xl items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-transparent hover:border-[var(--app-border)] transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)]"
+            title={themeMode === "escuro" ? "Alternar para Tema Claro" : "Alternar para Tema Escuro"}
+            aria-label="Alternar tema claro e escuro"
+          >
+            {themeMode === "escuro" ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-indigo-500" />
+            )}
+          </button>
+        )}
+
         {/* Busca Global Instantânea */}
         {onOpenSearch && (
           <button
@@ -124,6 +170,19 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
               </span>
             )}
+          </button>
+        )}
+
+        {/* Atalho de Ajustes & Configurações - Visível a partir de sm */}
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="hidden sm:flex w-9 h-9 rounded-xl items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-transparent hover:border-[var(--app-border)] transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)]"
+            title="Ajustes & Configurações"
+            aria-label="Abrir configurações"
+          >
+            <Settings className="w-4 h-4" />
           </button>
         )}
       </div>

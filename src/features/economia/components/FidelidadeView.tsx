@@ -70,6 +70,19 @@ export const FidelidadeView: React.FC<FidelidadeViewProps> = ({
 
   useEffect(() => {
     carregarDados();
+
+    const handleFidelidadeAtualizada = (e: any) => {
+      if (e.detail) {
+        setEstado(e.detail);
+      } else {
+        carregarDados();
+      }
+    };
+
+    window.addEventListener("brain_studio_fidelidade_updated", handleFidelidadeAtualizada);
+    return () => {
+      window.removeEventListener("brain_studio_fidelidade_updated", handleFidelidadeAtualizada);
+    };
   }, [uid]);
 
   const handleResgatarCofre = async () => {
@@ -324,31 +337,39 @@ export const FidelidadeView: React.FC<FidelidadeViewProps> = ({
           </div>
 
           <div className="mt-5 pt-4 border-t border-[var(--app-border)]">
-            <Button
-              variant="primary"
-              fullWidth
-              disabled={
+            {(() => {
+              const limiteRestanteSemanal = Math.max(
+                0,
+                FIDELIDADE_CONFIG.COFRE.TETO_RESGATE_SEMANAL - estado.resgateSemanaAtual.valor
+              );
+              const moedasParaResgatar = Math.min(estado.saldoCofre, limiteRestanteSemanal);
+              const botaoDesabilitado =
                 estado.saldoCofre <= 0 ||
-                !missaoDiariaConcluidaHoje ||
-                estado.resgateSemanaAtual.resgatesCount >= FIDELIDADE_CONFIG.COFRE.MAX_RESGATES_SEMANA_CIVIL ||
-                estado.resgateSemanaAtual.valor >= FIDELIDADE_CONFIG.COFRE.TETO_RESGATE_SEMANAL ||
-                resgatandoCofre
-              }
-              onClick={handleResgatarCofre}
-            >
-              {resgatandoCofre
-                ? "Processando Resgate..."
-                : estado.saldoCofre <= 0
-                ? "Cofre Vazio"
-                : !missaoDiariaConcluidaHoje
-                ? "Faça 1 Missão Hoje para Liberar"
-                : estado.resgateSemanaAtual.resgatesCount >= 1
-                ? "Resgate da Semana Já Efetuado"
-                : `Resgatar ${Math.min(
-                    estado.saldoCofre,
-                    FIDELIDADE_CONFIG.COFRE.TETO_RESGATE_SEMANAL - estado.resgateSemanaAtual.valor
-                  )} Moedas para o Saldo`}
-            </Button>
+                limiteRestanteSemanal <= 0 ||
+                resgatandoCofre;
+
+              return (
+                <>
+                  <Button
+                    variant="primary"
+                    fullWidth
+                    disabled={botaoDesabilitado}
+                    onClick={handleResgatarCofre}
+                  >
+                    {resgatandoCofre
+                      ? "Processando Resgate..."
+                      : estado.saldoCofre <= 0
+                      ? "Cofre Vazio"
+                      : limiteRestanteSemanal <= 0
+                      ? "Limite Semanal Atingido (250/250)"
+                      : `Resgatar ${moedasParaResgatar} Moedas para o Saldo`}
+                  </Button>
+                  <p className="text-[11px] text-center text-[var(--app-text-muted)] mt-2">
+                    Cota semanal de até {FIDELIDADE_CONFIG.COFRE.TETO_RESGATE_SEMANAL} moedas • Renova às segundas-feiras
+                  </p>
+                </>
+              );
+            })()}
           </div>
         </Card>
 

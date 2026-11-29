@@ -7,7 +7,7 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "../../../lib/firebase";
 import { FIDELIDADE_CONFIG } from "../../../config/fidelidade.config";
-import { movimentarMoedas } from "./extratoService";
+import { movimentarMoedas, carregarExtratoLocal } from "./extratoService";
 
 export interface EstadoFidelidadeUsuario {
   uid: string;
@@ -172,6 +172,13 @@ export async function carregarEstadoFidelidade(uid: string): Promise<EstadoFidel
   const nivel = calcularNivelFidelidade(estado.gastoElegivel30d);
   estado.nivelId = nivel.id as any;
 
+  // Reconcilia com extrato contábil para garantir integridade e recuperar gastos passados
+  try {
+    estado = await reconciliarHistoricoFidelidade(canonicalUid, estado);
+  } catch (recErr) {
+    console.warn("Aviso na reconciliação de fidelidade:", recErr);
+  }
+
   return estado;
 }
 
@@ -201,15 +208,138 @@ export async function salvarEstadoFidelidade(uid: string, estado: EstadoFidelida
 /**
  * Verifica se uma categoria é elegível para cashback e selos
  */
-export function isCategoriaElegivel(categoria: string): boolean {
+export function isCategoriaElegivel(categoria: string, refId?: string): boolean {
   if (FIDELIDADE_CONFIG.GASTO_ELEGIVEL.ITENS_EXCLUIDOS.includes(categoria as any)) {
+    return false;
+  }
+  if (refId && FIDELIDADE_CONFIG.GASTO_ELEGIVEL.ITENS_EXCLUIDOS.includes(refId as any)) {
     return false;
   }
   const normalizada = normalizarCategoriaFidelidade(categoria);
   return (
     FIDELIDADE_CONFIG.GASTO_ELEGIVEL.CATEGORIAS_PERMITIDAS.includes(normalizada as any) ||
-    FIDELIDADE_CONFIG.GASTO_ELEGIVEL.CATEGORIAS_PERMITIDAS.includes(categoria as any)
+    FIDELIDADE_CONFIG.GASTO_ELEGIVEL.CATEGORIAS_PERMITIDAS.includes(categoria as any) ||
+    categoria === "loja" ||
+    categoria === "cosmetico" ||
+    categoria === "cidade" ||
+    normalizada === "loja_pets" ||
+    normalizada === "cosmeticos" ||
+    normalizada === "obras_cidade" ||
+    normalizada === "evolucao_pet"
   );
+}
+
+/**
+ * Reconcilia o estado do programa de fidelidade com o extrato contábil de moedas.
+ * Garante que gastos passados elegíveis reflitam no cofre, nível de cliente e selos.
+ */
+export async function reconciliarHistoricoFidelidade(
+  uid: string,
+  estadoAtual?: EstadoFidelidadeUsuario
+): Promise<EstadoFidelidadeUsuario> {
+  const canonicalUid = getEffectiveUserId(uid);
+  const estado = estadoAtual ? { ...estadoAtual } : await carregarEstadoFidelidade(canonicalUid);
+  const extrato = carregarExtratoLocal(canonicalUid);
+
+  if (!extrato || extrato.length === 0) {
+    return estado;
+  }
+
+  const agoraMs = Date.now();
+  const limite30dMs = agoraMs - 30 * 24 * 60 * 60 * 1000;
+  const chaveSemanaAtual = obterChaveSemanaSaoPaulo();
+
+  let gastoReal30d = 0;
+  let gastoRealSemana = 0;
+  let totalCashbackCalculado = 0;
+  let totalResgatadoHistorico = 0;
+  let resgateSemanaReal = 0;
+  let resgatesSemanaCount = 0;
+
+  for (const item of extrato) {
+    const dataItem = new Date(item.criadoEm).getTime();
+    const isElegivel = isCategoriaElegivel(item.origem, item.refId);
+
+    // Gastos elegíveis
+    if ((item.tipo === "gasto" || item.tipo === "saida") && isElegivel) {
+      if (dataItem >= limite30dMs) {
+        gastoReal30d += item.valor;
+      }
+      const chaveItem = obterChaveSemanaSaoPaulo(new Date(item.criadoEm));
+      if (chaveItem === chaveSemanaAtual) {
+        gastoRealSemana += item.valor;
+      }
+      const nivel = calcularNivelFidelidade(gastoReal30d);
+      const cashbackItem = Math.max(item.valor > 0 ? 1 : 0, Math.floor(item.valor * nivel.porcentagemRetorno));
+      totalCashbackCalculado += cashbackItem;
+    }
+
+    // Resgates de cofre
+    if (
+      item.tipo === "cashback" ||
+      item.origem === "fidelidade" ||
+      (item.refId && item.refId.includes("resgate_cofre"))
+    ) {
+      totalResgatadoHistorico += item.valor;
+      const chaveItem = obterChaveSemanaSaoPaulo(new Date(item.criadoEm));
+      if (chaveItem === chaveSemanaAtual) {
+        resgateSemanaReal += item.valor;
+        resgatesSemanaCount += 1;
+      }
+    }
+  }
+
+  let modificado = false;
+
+  // Ajusta gasto 30d se estiver defasado
+  if (gastoReal30d > estado.gastoElegivel30d) {
+    estado.gastoElegivel30d = gastoReal30d;
+    modificado = true;
+  }
+
+  // Recalcula nível
+  const novoNivel = calcularNivelFidelidade(estado.gastoElegivel30d);
+  if (estado.nivelId !== novoNivel.id) {
+    estado.nivelId = novoNivel.id as any;
+    modificado = true;
+  }
+
+  // Recalcula selos acumulados
+  const selosEsperados = Math.floor(estado.gastoElegivel30d / FIDELIDADE_CONFIG.SELOS.MOEDAS_POR_SELO);
+  if (selosEsperados > estado.selosTotalAcumulados) {
+    const diferenca = selosEsperados - estado.selosTotalAcumulados;
+    estado.selosTotalAcumulados = selosEsperados;
+    estado.selosDisponiveis = Math.max(0, estado.selosDisponiveis + diferenca);
+    modificado = true;
+  }
+
+  // Recalcula saldo do cofre se tiver saldo defasado
+  const saldoEsperado = Math.min(
+    FIDELIDADE_CONFIG.COFRE.CAPACIDADE_MAXIMA,
+    Math.max(0, totalCashbackCalculado - totalResgatadoHistorico)
+  );
+
+  if (saldoEsperado > estado.saldoCofre) {
+    estado.saldoCofre = saldoEsperado;
+    modificado = true;
+  }
+
+  if (gastoRealSemana > estado.gastoSemanaAtual) {
+    estado.gastoSemanaAtual = gastoRealSemana;
+    modificado = true;
+  }
+
+  if (resgateSemanaReal > estado.resgateSemanaAtual.valor) {
+    estado.resgateSemanaAtual.valor = resgateSemanaReal;
+    estado.resgateSemanaAtual.resgatesCount = Math.max(estado.resgateSemanaAtual.resgatesCount, resgatesSemanaCount);
+    modificado = true;
+  }
+
+  if (modificado) {
+    await salvarEstadoFidelidade(canonicalUid, estado);
+  }
+
+  return estado;
 }
 
 /**
@@ -230,7 +360,7 @@ export async function registrarGastoElegivel(
   const estado = await carregarEstadoFidelidade(canonicalUid);
   const categoriaNormalizada = normalizarCategoriaFidelidade(categoria);
 
-  if (valorGasto <= 0 || !isCategoriaElegivel(categoriaNormalizada)) {
+  if (valorGasto <= 0 || !isCategoriaElegivel(categoria, refId)) {
     return { estado, cashbackNoCofre: 0, novosSelos: 0 };
   }
 
@@ -248,9 +378,9 @@ export async function registrarGastoElegivel(
     percentualRetorno += semanaTematicaAtiva.bonusPercentualCofre;
   }
 
-  // Garante que compras elegíveis de pelo menos 10 moedas geram retorno tangível no cofre
+  // Garante que compras elegíveis geram retorno no cofre (no mínimo 1 moeda se o gasto for positivo)
   const cashbackCalculado = Math.max(
-    valorGasto >= 10 ? 1 : 0,
+    valorGasto > 0 ? 1 : 0,
     Math.floor(valorGasto * percentualRetorno)
   );
   let cashbackReal = 0;
@@ -339,15 +469,6 @@ export async function resgatarCofreFidelidade(
     };
   }
 
-  if (estado.resgateSemanaAtual.resgatesCount >= FIDELIDADE_CONFIG.COFRE.MAX_RESGATES_SEMANA_CIVIL) {
-    return {
-      sucesso: false,
-      valorResgatado: 0,
-      novoSaldoCofre: estado.saldoCofre,
-      mensagem: "Você já realizou o resgate do cofre desta semana civil. A cota renova na próxima segunda-feira.",
-    };
-  }
-
   const limiteSemanalRestante = Math.max(
     0,
     FIDELIDADE_CONFIG.COFRE.TETO_RESGATE_SEMANAL - estado.resgateSemanaAtual.valor
@@ -358,7 +479,7 @@ export async function resgatarCofreFidelidade(
       sucesso: false,
       valorResgatado: 0,
       novoSaldoCofre: estado.saldoCofre,
-      mensagem: "Limite máximo de 250 moedas resgatadas por semana atingido.",
+      mensagem: "Limite máximo de 250 moedas resgatadas por semana atingido. A cota renova na próxima segunda-feira.",
     };
   }
 

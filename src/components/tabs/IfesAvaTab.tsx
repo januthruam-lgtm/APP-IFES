@@ -889,7 +889,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
                 <button
                   onClick={() => {
                     const text = exportSyncLogsAsText();
-                    navigator.clipboard.writeText(text);
+                    navigator.clipboard?.writeText(text).catch(() => {});
                     setCopiedLogs(true);
                     setTimeout(() => setCopiedLogs(false), 2500);
                   }}

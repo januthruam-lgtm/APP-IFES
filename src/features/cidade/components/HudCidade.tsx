@@ -6,6 +6,9 @@ import {
   VolumeX,
   Star,
   Info,
+  Maximize2,
+  Minimize2,
+  Castle,
 } from "lucide-react";
 import { CidadeTema } from "../types";
 
@@ -20,6 +23,9 @@ interface HudCidadeProps {
   onAlternarSom: () => void;
   onMudarCidade: (id: number) => void;
   onAbrirInfo: () => void;
+  isFullScreen?: boolean;
+  onToggleFullScreen?: () => void;
+  onAbrirMenuExclusivo?: () => void;
 }
 
 export const HudCidade: React.FC<HudCidadeProps> = ({
@@ -33,6 +39,9 @@ export const HudCidade: React.FC<HudCidadeProps> = ({
   onAlternarSom,
   onMudarCidade,
   onAbrirInfo,
+  isFullScreen = false,
+  onToggleFullScreen,
+  onAbrirMenuExclusivo,
 }) => {
   const porcentagem = Math.min(100, Math.round((totalEstrelas / maxEstrelas) * 100));
   const temAnterior = cidade.id > 1;
@@ -40,57 +49,71 @@ export const HudCidade: React.FC<HudCidadeProps> = ({
   const proximaDesbloqueada = cidadesCompletadas.includes(cidade.id);
 
   return (
-    <div className="absolute top-2.5 left-2.5 right-2.5 z-30 pointer-events-none select-none">
-      {/* Barra Única Superior: Minimalista e Elegante em Qualquer Tela */}
-      <div className="flex items-center justify-between gap-2">
-        {/* Lado Esquerdo: Seletor de Cidades com Indicador de Estrelas Integrado */}
-        <div className="flex items-center gap-1 bg-slate-950/85 backdrop-blur-md border border-amber-500/40 rounded-2xl p-1 shadow-2xl pointer-events-auto">
-          <button
-            type="button"
-            onClick={() => temAnterior && onMudarCidade(cidade.id - 1)}
-            disabled={!temAnterior}
-            aria-label="Vila Anterior"
-            className="p-1 sm:p-1.5 rounded-xl text-amber-300 hover:bg-amber-500/20 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition active:scale-90"
-          >
-            <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
+    <header className="absolute top-2.5 left-2.5 right-2.5 z-30 pointer-events-none select-none">
+      <div className="flex items-center justify-between gap-2 max-w-7xl mx-auto">
+        {/* Lado Esquerdo: Menu Exclusivo da Vila & Seletor de Cidades */}
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+          {/* Botão de Menu Exclusivo da Vila */}
+          {onAbrirMenuExclusivo && (
+            <button
+              type="button"
+              onClick={onAbrirMenuExclusivo}
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-500/40 text-amber-300 hover:text-white hover:bg-slate-900 font-bold text-xs shadow-xl transition active:scale-95 cursor-pointer flex items-center gap-1.5"
+              title="Abrir Menu da Vila (Mapa, Obras e Prêmios)"
+              aria-label="Menu da Vila"
+            >
+              <Castle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="hidden sm:inline">Vilas</span>
+            </button>
+          )}
 
-          <div className="px-1.5 sm:px-2 text-center">
-            <div className="flex items-center justify-center gap-1">
-              <span className="text-[9px] sm:text-[10px] font-bold text-amber-400/90 leading-none">
-                Vila {cidade.id}/{totalCidades}
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-mono font-bold text-amber-300 flex items-center gap-0.5">
-                • {totalEstrelas}/{maxEstrelas}★
+          {/* Navegador de Vilas com Estrelas */}
+          <div className="h-9 flex items-center gap-1 px-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-800 text-white shadow-xl">
+            <button
+              type="button"
+              onClick={() => temAnterior && onMudarCidade(cidade.id - 1)}
+              disabled={!temAnterior}
+              aria-label="Vila Anterior"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-amber-300 hover:bg-white/10 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer transition active:scale-90"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <div className="px-1.5 text-center min-w-0">
+              <div className="flex items-center justify-center gap-1 leading-none">
+                <span className="text-[10px] font-bold text-amber-400">
+                  {cidade.id}/{totalCidades}
+                </span>
+                <span className="text-[10px] text-slate-300 font-mono font-bold">
+                  • {totalEstrelas}/{maxEstrelas}★
+                </span>
+              </div>
+              <span className="text-[11px] sm:text-xs font-black text-white truncate block max-w-[90px] sm:max-w-[140px] leading-tight">
+                {cidade.nome}
               </span>
             </div>
-            <span className="text-[11px] sm:text-xs md:text-sm font-black text-white tracking-tight whitespace-nowrap block mt-0.5">
-              {cidade.nome}
-            </span>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => temProxima && onMudarCidade(cidade.id + 1)}
-            disabled={!temProxima}
-            aria-label="Próxima Vila"
-            className={`p-1 sm:p-1.5 rounded-xl text-amber-300 hover:bg-amber-500/20 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition active:scale-90 ${
-              proximaDesbloqueada ? "text-emerald-400" : ""
-            }`}
-          >
-            <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() => temProxima && onMudarCidade(cidade.id + 1)}
+              disabled={!temProxima}
+              aria-label="Próxima Vila"
+              className={`w-7 h-7 rounded-lg flex items-center justify-center text-amber-300 hover:bg-white/10 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer transition active:scale-90 ${
+                proximaDesbloqueada ? "text-emerald-400" : ""
+              }`}
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Centro: Barra de Progresso Dourada (Desktop/Tablet) */}
-        <div className="hidden md:flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-amber-500/30 shadow-2xl pointer-events-auto">
-          <div className="flex items-center gap-1 text-amber-400">
+        <div className="hidden md:flex items-center gap-2 px-3 h-9 rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-800 shadow-xl pointer-events-auto">
+          <div className="flex items-center gap-1 text-amber-400 text-xs font-black font-mono">
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span className="text-xs font-black font-mono text-white">
-              {porcentagem}%
-            </span>
+            <span>{porcentagem}%</span>
           </div>
-          <div className="w-24 h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+          <div className="w-24 h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
             <div
               className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all duration-500"
               style={{ width: `${porcentagem}%` }}
@@ -98,12 +121,12 @@ export const HudCidade: React.FC<HudCidadeProps> = ({
           </div>
         </div>
 
-        {/* Lado Direito: Saldo de IF Coins & Ações Utilitárias */}
-        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-          {/* Saldo de IF Coins */}
-          <div className="flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-amber-400 text-amber-300 shadow-2xl">
-            <span className="text-sm sm:text-base">🪙</span>
-            <span className="text-xs sm:text-sm font-black font-mono tracking-tight text-white">
+        {/* Lado Direito: IF Coins, Áudio, Informações e Tela Cheia */}
+        <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+          {/* Contador de Moedas */}
+          <div className="h-9 px-2.5 sm:px-3 rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-500/40 text-amber-300 font-bold flex items-center gap-1 shadow-xl">
+            <span className="text-xs sm:text-sm">🪙</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-white">
               {saldoMoedas}
             </span>
           </div>
@@ -113,26 +136,49 @@ export const HudCidade: React.FC<HudCidadeProps> = ({
             type="button"
             onClick={onAlternarSom}
             aria-label={somHabilitado ? "Desativar sons" : "Ativar sons"}
-            className="p-1.5 sm:p-2 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-900 shadow-lg cursor-pointer transition active:scale-90"
+            className="w-9 h-9 rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-900 shadow-lg cursor-pointer transition active:scale-90 flex items-center justify-center"
+            title={somHabilitado ? "Sons ativados" : "Sons desativados"}
           >
             {somHabilitado ? (
-              <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+              <Volume2 className="w-4 h-4 text-emerald-400" />
             ) : (
-              <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-500" />
+              <VolumeX className="w-4 h-4 text-slate-500" />
             )}
           </button>
 
-          {/* Botão de Informações / Inspiração Geográfica */}
+          {/* Botão de Informações */}
           <button
             type="button"
             onClick={onAbrirInfo}
             aria-label="Informações sobre a cidade"
-            className="p-1.5 sm:p-2 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-900 shadow-lg cursor-pointer transition active:scale-90"
+            className="w-9 h-9 rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-900 shadow-lg cursor-pointer transition active:scale-90 flex items-center justify-center"
+            title="Informações sobre a Vila"
           >
-            <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
+            <Info className="w-4 h-4 text-amber-400" />
           </button>
+
+          {/* Alternância de Modo Tela Cheia */}
+          {onToggleFullScreen && (
+            <button
+              type="button"
+              onClick={onToggleFullScreen}
+              aria-label={isFullScreen ? "Minimizar tela cheia" : "Entrar em tela cheia"}
+              className={`w-9 h-9 rounded-xl backdrop-blur-md border transition cursor-pointer active:scale-90 shadow-lg flex items-center justify-center ${
+                isFullScreen
+                  ? "bg-amber-500/20 border-amber-400 text-amber-300 hover:bg-amber-500/30"
+                  : "bg-slate-950/85 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-900"
+              }`}
+              title={isFullScreen ? "Minimizar Tela Cheia (ESC)" : "Modo Tela Cheia"}
+            >
+              {isFullScreen ? (
+                <Minimize2 className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Maximize2 className="w-4 h-4 text-amber-400" />
+              )}
+            </button>
+          )}
         </div>
       </div>
-    </div>
+    </header>
   );
 };

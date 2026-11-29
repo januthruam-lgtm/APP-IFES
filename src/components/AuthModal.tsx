@@ -273,9 +273,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
   return (
     <div
       id="auth-screen"
-      className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
     >
-      <div className="bg-[var(--app-card)] text-[var(--app-text)] p-5 sm:p-7 rounded-[2rem] shadow-2xl w-full max-w-md border border-[var(--app-border)] relative overflow-hidden max-h-[94dvh] flex flex-col">
+      <div className="bg-[var(--app-card)] text-[var(--app-text)] p-5 sm:p-7 rounded-[2rem] shadow-2xl w-full max-w-md my-auto border border-[var(--app-border)] relative overflow-hidden max-h-[94dvh] flex flex-col">
         {/* Glow Accent */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-[var(--app-primary)] opacity-10 blur-[100px] pointer-events-none" />
 

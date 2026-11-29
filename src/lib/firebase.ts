@@ -50,7 +50,10 @@ export const auth = getAuth(app);
 export async function testFirestoreConnection() {
   try {
     await getDocFromServer(doc(db, "test", "connection"));
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.name === "AbortError" || error?.code === "cancelled") {
+      return;
+    }
     if (error instanceof Error && error.message.includes("the client is offline")) {
       console.warn("[Firebase] Operating in offline-first mode with IndexedDB local cache.");
     }
@@ -58,7 +61,7 @@ export async function testFirestoreConnection() {
 }
 
 if (typeof window !== "undefined") {
-  testFirestoreConnection();
+  testFirestoreConnection().catch(() => {});
 }
 
 // ==========================================
@@ -187,9 +190,13 @@ export function subscribeUserNotifications(
     limit(40)
   );
 
-  return onSnapshot(
+  let isDisposed = false;
+  let activeUnsub: () => void = () => {};
+
+  activeUnsub = onSnapshot(
     q,
     (snapshot) => {
+      if (isDisposed) return;
       const list: AppNotification[] = [];
       snapshot.forEach((d) => {
         list.push(d.data() as AppNotification);
@@ -197,16 +204,34 @@ export function subscribeUserNotifications(
       onUpdate(list);
     },
     (err) => {
+      if (isDisposed) return;
+      if ((err as any)?.name === "AbortError" || (err as any)?.code === "cancelled") {
+        return;
+      }
       // Fallback if index is not ready yet: query without orderBy
       const fallbackQuery = query(notifsCol, where("userId", "==", userId), limit(40));
-      onSnapshot(fallbackQuery, (snap) => {
-        const list: AppNotification[] = [];
-        snap.forEach((d) => list.push(d.data() as AppNotification));
-        list.sort((a, b) => b.createdAt - a.createdAt);
-        onUpdate(list);
-      });
+      activeUnsub = onSnapshot(
+        fallbackQuery,
+        (snap) => {
+          if (isDisposed) return;
+          const list: AppNotification[] = [];
+          snap.forEach((d) => list.push(d.data() as AppNotification));
+          list.sort((a, b) => b.createdAt - a.createdAt);
+          onUpdate(list);
+        },
+        (fallbackErr) => {
+          console.warn("[Firebase Notif] Fallback listen error:", fallbackErr);
+        }
+      );
     }
   );
+
+  return () => {
+    isDisposed = true;
+    try {
+      activeUnsub();
+    } catch {}
+  };
 }
 
 export async function markNotificationAsRead(notifId: string) {

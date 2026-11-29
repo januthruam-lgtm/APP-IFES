@@ -27,8 +27,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Farol Náutico do Saber",
         subtitulo: "Luz de orientação para as expedições acadêmicas oceânicas",
         categoria: "ciencia",
-        posicao: { x: 88, y: 52 }, // No píer à direita
-        escala: 1.05,
+        posicao: { x: 80, y: 44 }, // No rochedo costeiro à direita
+        escala: 0.95,
         materiaisPrincipais: ["Pedra de Cantaria", "Lente Fresnel de Latão", "Mármore Branco"],
         estagios: {
           1: {
@@ -68,8 +68,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Centro de Biologia Marinha",
         subtitulo: "Pesquisa oceanográfica, corais vivos e preservação de tartarugas",
         categoria: "ciencia",
-        posicao: { x: 26, y: 68 }, // Lado esquerdo da praia
-        escala: 1.15,
+        posicao: { x: 32, y: 58 }, // Faixa de areia intermediária
+        escala: 0.95,
         materiaisPrincipais: ["Vidro Temperado", "Pedra Coral", "Madeira Tratada"],
         estagios: {
           1: {
@@ -109,8 +109,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Atracadouro das Caravelas",
         subtitulo: "Pier de madeira de lei para ancoragem das caravelas de expedição",
         categoria: "historia",
-        posicao: { x: 62, y: 58 }, // No píer de madeira
-        escala: 1.0,
+        posicao: { x: 64, y: 62 }, // No píer estendido sobre a água
+        escala: 0.95,
         materiaisPrincipais: ["Madeira de Lei", "Pinos de Bronze", "Cordas de Sisal"],
         estagios: {
           1: {
@@ -150,8 +150,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Mirante das Palmeiras",
         subtitulo: "Refúgio de leitura à beira-mar com telhado de piaçava e brisa fresca",
         categoria: "natureza",
-        posicao: { x: 12, y: 78 }, // Canto inferior esquerdo
-        escala: 1.2,
+        posicao: { x: 22, y: 74 }, // Canto inferior esquerdo sob coqueiros
+        escala: 0.95,
         materiaisPrincipais: ["Palha de Piaçava", "Troncos Rústicos", "Pedra Branca"],
         estagios: {
           1: {
@@ -191,8 +191,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Capela da Enseada",
         subtitulo: "Pequeno templo histórico caiado de branco com sino de bronze e praça de pedra",
         categoria: "cultura",
-        posicao: { x: 50, y: 40 }, // Na colina média atrás da vila
-        escala: 0.92,
+        posicao: { x: 50, y: 34 }, // No topo da colina central
+        escala: 0.9,
         materiaisPrincipais: ["Alvenaria Caiada", "Telhas Coloniais", "Bronze"],
         estagios: {
           1: {

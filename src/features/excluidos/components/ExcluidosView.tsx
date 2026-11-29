@@ -267,8 +267,8 @@ export const ExcluidosView: React.FC<ExcluidosViewProps> = ({ userId, onItemRest
 
       {/* Modal de Confirmação: Exclusão Definitiva de 1 Item */}
       {itemParaExcluirDefinitivo && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 max-w-md w-full my-auto max-h-[92dvh] overflow-y-auto shadow-xl space-y-5">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
@@ -304,8 +304,8 @@ export const ExcluidosView: React.FC<ExcluidosViewProps> = ({ userId, onItemRest
 
       {/* Modal de Confirmação: Esvaziar Categoria */}
       {mostrarConfirmarEsvaziar && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 max-w-md w-full my-auto max-h-[92dvh] overflow-y-auto shadow-xl space-y-5">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 flex items-center justify-center mx-auto">
               <FolderX className="w-6 h-6" />
             </div>

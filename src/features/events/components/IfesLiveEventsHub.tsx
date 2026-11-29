@@ -203,8 +203,8 @@ export const IfesLiveEventsHub: React.FC<IfesLiveEventsHubProps> = ({
 
       {/* EVENTOS SECUNDÁRIOS EM ANDAMENTO */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-400">
-          <Layers className="w-4 h-4 text-cyan-400" />
+        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[var(--app-text-muted)]">
+          <Layers className="w-4 h-4 text-cyan-500" />
           <span>Outros Eventos Especiais Ativos</span>
         </div>
 

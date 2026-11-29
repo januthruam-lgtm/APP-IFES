@@ -24,6 +24,8 @@ import {
   Volume2,
   VolumeX,
   RotateCcw,
+  Heart,
+  Users,
 } from "lucide-react";
 import { getStudentWeaknessesLocal } from "../services/avaGameContentService";
 import {
@@ -59,28 +61,44 @@ import { BrainChallengeGame } from "./minigames/BrainChallengeGame";
 import { CodeBreakerGame } from "./minigames/CodeBreakerGame";
 import { EcoChallengeGame } from "./minigames/EcoChallengeGame";
 import { BusinessTycoonGame } from "./minigames/BusinessTycoonGame";
+import { GuildsBattlesTab } from "../../../components/tabs/GuildsBattlesTab";
 
 interface GamesHubProps {
   user: UserProfile;
   initialSubView?: string;
+  initialCourse?: string;
+  initialTopic?: string;
   onRewardCoins?: (amount: number) => void;
   onRewardXp?: (amount: number) => void;
+  onConsumeEnergy?: (amount: number) => boolean;
+  onAddEnergy?: (amount: number) => void;
+  onUpdateUserTeam?: (teamId: string | null) => void;
+  onOpenPrivateChatWithMember?: (member: { id: string; name: string; avatar?: string }) => void;
   onNavigateToWallet?: () => void;
+  onNavigateToPet?: () => void;
 }
 
-type GamesHubTab = "arena" | "jornada" | "missoes" | "rankings" | "conquistas" | "historico";
+type GamesHubTab = "arena" | "equipes" | "jornada" | "missoes" | "rankings" | "conquistas" | "historico";
 
 export const GamesHub: React.FC<GamesHubProps> = ({
   user,
   initialSubView,
+  initialCourse,
+  initialTopic,
   onRewardCoins,
   onRewardXp,
+  onConsumeEnergy,
+  onAddEnergy,
+  onUpdateUserTeam,
+  onOpenPrivateChatWithMember,
   onNavigateToWallet,
+  onNavigateToPet,
 }) => {
   const userUid = user.id || user.uid || user.email || "local_user";
   const userLevel = user.level || 1;
 
   const [activeTab, setActiveTab] = useState<GamesHubTab>(() => {
+    if (initialSubView === "equipes" || initialSubView === "teams") return "equipes";
     if (initialSubView === "jornada") return "jornada";
     if (initialSubView === "rankings" || initialSubView === "ranking") return "rankings";
     if (initialSubView === "conquistas") return "conquistas";
@@ -139,7 +157,10 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   // Sincroniza quando o usuário clica em atalhos de jogos no menu lateral ou modal
   useEffect(() => {
     if (!initialSubView) return;
-    if (["jornada", "rankings", "ranking", "conquistas", "missoes", "historico", "arena"].includes(initialSubView)) {
+    if (initialSubView === "equipes" || initialSubView === "teams") {
+      setActiveTab("equipes");
+      setActiveMinigame(null);
+    } else if (["jornada", "rankings", "ranking", "conquistas", "missoes", "historico", "arena"].includes(initialSubView)) {
       setActiveTab(initialSubView === "ranking" ? "rankings" : (initialSubView as GamesHubTab));
       setActiveMinigame(null);
     } else {
@@ -294,6 +315,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             initialReviewMode={reviewModeActive}
             onFinishGame={handleFinishMatch}
             onExit={() => {
@@ -307,7 +330,9 @@ export const GamesHub: React.FC<GamesHubProps> = ({
           <MemoryCardsGame
             userId={userUid}
             userName={user.name || "Estudante IFES"}
-            sessionToken={activeSessionToken}
+            sessionToken={activeSessionToken || ""}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -320,6 +345,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -332,6 +359,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -344,6 +373,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -412,8 +443,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 
       {/* Modal de Celebração de Novo Jogo Desbloqueado */}
       {celebrationGame && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-[var(--app-card)] border-2 border-emerald-500 rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-black/70 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md my-auto max-h-[92dvh] overflow-y-auto bg-[var(--app-card)] border-2 border-emerald-500 rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-2xl relative">
             <div className="w-16 h-16 rounded-3xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center mx-auto shadow-inner">
               <Sparkles className="w-8 h-8" />
             </div>
@@ -555,10 +586,11 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       )}
 
       {/* Subnavegação da Central Games */}
-      <div className="sticky top-0 z-20 bg-[var(--app-bg)]/95 backdrop-blur-md border-b border-[var(--app-border)] px-4 sm:px-8 py-2.5">
+      <div className="relative sm:sticky sm:top-[56px] z-20 bg-[var(--app-bg)]/95 backdrop-blur-md border-b border-[var(--app-border)] px-4 sm:px-8 py-2.5">
         <div className="max-w-6xl mx-auto flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           {[
             { id: "arena" as GamesHubTab, label: "Arena de Jogos", icon: Gamepad2 },
+            { id: "equipes" as GamesHubTab, label: "Equipes & Batalhas", icon: Users },
             { id: "jornada" as GamesHubTab, label: "Jornada de Níveis", icon: Layers },
             { id: "missoes" as GamesHubTab, label: "Missões", icon: Target },
             { id: "rankings" as GamesHubTab, label: "Rankings", icon: Trophy },
@@ -585,6 +617,19 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               </button>
             );
           })}
+          {onNavigateToPet && (
+            <button
+              type="button"
+              onClick={() => {
+                gameAudio.playClick();
+                onNavigateToPet();
+              }}
+              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 ml-auto"
+            >
+              <Heart className="w-3.5 h-3.5" />
+              <span>Cuidar do Mascote</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1146,6 +1191,17 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               </div>
             )}
           </div>
+        )}
+        {/* ABA 7: EQUIPES & BATALHAS */}
+        {activeTab === "equipes" && (
+          <GuildsBattlesTab
+            user={user}
+            onRewardXp={onRewardXp}
+            onConsumeEnergy={onConsumeEnergy}
+            onAddEnergy={onAddEnergy}
+            onUpdateUserTeam={onUpdateUserTeam}
+            onOpenPrivateChatWithMember={onOpenPrivateChatWithMember}
+          />
         )}
       </div>
     </div>

@@ -28,12 +28,14 @@ import { Badge } from "../../ui/Badge";
 import { loadSyncedAssignments } from "../../../utils/courseSync";
 import { Pet3DView } from "../../pet3d/Pet3DView";
 import { getSafeDisplayName } from "../../../utils/userDisplayName";
+import { getPetDefinition } from "../../../features/gamificacao/petCatalog";
 
 export interface InicioTabProps {
   user: UserProfile;
   currentCourse?: CourseTrack;
   courses: CourseTrack[];
   modules: TrackModule[];
+  initialSubView?: string;
   onNavigate: (tab: string, subView?: string) => void;
   onOpenActiveLesson: () => void;
   onUpdatePet?: (pet: UserPet) => void;
@@ -45,6 +47,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
   currentCourse,
   courses,
   modules,
+  initialSubView,
   onNavigate,
   onOpenActiveLesson,
   onUpdatePet,
@@ -52,6 +55,14 @@ export const InicioTab: React.FC<InicioTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [horaAtual] = useState(() => new Date().getHours());
+
+  useEffect(() => {
+    if (!initialSubView) return;
+    const el = document.getElementById(`inicio-${initialSubView}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [initialSubView]);
 
   // Saudação contextual
   const saudacao =
@@ -121,7 +132,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
       id: "c4",
       titulo: "Cuidar do meu mascote acadêmico",
       concluido: (user.pet?.happiness ?? 80) >= 90,
-      acao: () => onNavigate("jogo", "pet"),
+      acao: () => onNavigate("pet"),
     },
   ];
 
@@ -173,7 +184,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
 
       {/* Banner de Destaque IFES Live Events & Temporada */}
       <div
-        onClick={() => onNavigate("jogo", "eventos")}
+        onClick={() => onNavigate("eventos", "live")}
         className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-indigo-950/40 border border-amber-500/30 hover:border-amber-400/60 shadow-lg cursor-pointer transition-all duration-300 transform hover:-translate-y-0.5 select-none"
       >
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -242,7 +253,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               <Button
                 variant="secondary"
                 size="md"
-                onClick={() => onNavigate("estudar", "sequence")}
+                onClick={() => onNavigate("estudar", "materias")}
               >
                 Ver Disciplinas
               </Button>
@@ -280,7 +291,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
       </Card>
 
       {/* 3. Grid Principal: Próximos Prazos & Missões do Dia */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div id="inicio-atividades" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Próximos Prazos (Máx 3) */}
         <Card variant="default" padding="lg" className="flex flex-col justify-between">
           <div>
@@ -338,7 +349,8 @@ export const InicioTab: React.FC<InicioTabProps> = ({
         </Card>
 
         {/* Missões do Dia (3 missões) */}
-        <Card variant="default" padding="lg" className="flex flex-col justify-between">
+        <div id="inicio-missoes" className="contents">
+          <Card variant="default" padding="lg" className="flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
               <div className="flex items-center gap-2">
@@ -389,7 +401,8 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               Completar 1 missão libera o resgate de moedas do seu Cofre no Clube de Fidelidade.
             </span>
           </div>
-        </Card>
+          </Card>
+        </div>
       </div>
 
       {/* 4. Mascote Compacto & Estado do Baú da Equipe */}
@@ -399,7 +412,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
           <div className="flex items-start justify-between pb-3 border-b border-[var(--app-border)]">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-[var(--app-primary)]/10 flex items-center justify-center text-2xl">
-                {user.pet?.customSpeciesEmoji || "🦊"}
+                {user.pet?.customSpeciesEmoji || getPetDefinition(user.pet?.type).emoji}
               </div>
               <div>
                 <h3 className="font-black text-base text-[var(--app-text)]">
@@ -423,7 +436,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
           </div>
 
           <div className="py-3 flex items-center justify-between text-xs text-[var(--app-text-muted)]">
-            <span>Fome: {user.pet?.hunger || 80}%</span>
+            <span>Saciedade: {user.pet?.hunger || 80}%</span>
             <span>XP: {user.pet?.exp || 0}/{user.pet?.maxExp || 100}</span>
           </div>
 
@@ -432,10 +445,10 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               variant="text"
               size="sm"
               fullWidth
-              onClick={() => onNavigate("jogo", "pet")}
+              onClick={() => onNavigate("pet")}
               className="flex items-center justify-center gap-1"
             >
-              <span>Abrir Cuidados e Evolução 3D</span>
+              <span>Abrir Cuidados com o Mascote</span>
               <ArrowRight className="w-4 h-4" />
             </Button>
           </div>
@@ -473,7 +486,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
               variant="secondary"
               size="sm"
               fullWidth
-              onClick={() => onNavigate("jogo", "teams")}
+              onClick={() => onNavigate("games", "equipes")}
             >
               Abrir Equipes & Batalhas
             </Button>
@@ -497,7 +510,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigate("estudar", "games")}
+            onClick={() => onNavigate("games", "quiz_battle")}
             className="p-4 rounded-2xl bg-[var(--app-card)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] hover:border-[var(--app-primary)]/50 transition cursor-pointer text-left group"
           >
             <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
@@ -508,7 +521,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigate("jogo", "cidade")}
+            onClick={() => onNavigate("cidades")}
             className="p-4 rounded-2xl bg-[var(--app-card)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] hover:border-[var(--app-primary)]/50 transition cursor-pointer text-left group"
           >
             <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
@@ -519,7 +532,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigate("estudar", "tasks")}
+            onClick={() => onNavigate("estudar", "tarefas")}
             className="p-4 rounded-2xl bg-[var(--app-card)] hover:bg-[var(--app-card-secondary)] border border-[var(--app-border)] hover:border-[var(--app-primary)]/50 transition cursor-pointer text-left group"
           >
             <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-105 transition">
@@ -532,6 +545,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
       </div>
 
       {/* 6. Checklist de Primeiros Passos (Para Onboarding & Conquistas Iniciais) */}
+      <div id="inicio-progresso">
       <Card variant="default" padding="lg" className="space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
           <div className="flex items-center gap-2">
@@ -577,6 +591,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
           ))}
         </div>
       </Card>
+      </div>
     </div>
   );
 };

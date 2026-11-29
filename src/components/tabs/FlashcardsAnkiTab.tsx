@@ -48,6 +48,40 @@ export const FlashcardsAnkiTab: React.FC<FlashcardsAnkiTabProps> = ({
     }
   };
 
+  // Suporte a teclado físico no computador (Desktop / PC)
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
+        return;
+      }
+      if (!currentCard) return;
+
+      if (!isFlipped) {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          setIsFlipped(true);
+        }
+      } else {
+        if (e.key === "1") {
+          e.preventDefault();
+          handleRateCard("again");
+        } else if (e.key === "2") {
+          e.preventDefault();
+          handleRateCard("hard");
+        } else if (e.key === "3" || e.key === " ") {
+          e.preventDefault();
+          handleRateCard("good");
+        } else if (e.key === "4") {
+          e.preventDefault();
+          handleRateCard("easy");
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFlipped, currentCard, currentIndex, deckCards]);
+
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
       {/* Top Banner */}
@@ -127,30 +161,34 @@ export const FlashcardsAnkiTab: React.FC<FlashcardsAnkiTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleRateCard("again")}
-                className="p-3 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 text-xs font-bold transition cursor-pointer"
+                className="p-3 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 text-xs font-bold transition cursor-pointer flex flex-col items-center gap-0.5"
               >
-                {t("flashcards.errar", "Errei")} (1d)
+                <span>{t("flashcards.errar", "Errei")} (1d)</span>
+                <span className="hidden sm:inline font-mono text-[10px] text-red-500/80">[1]</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleRateCard("hard")}
-                className="p-3 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 border border-amber-500/30 text-xs font-bold transition cursor-pointer"
+                className="p-3 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 border border-amber-500/30 text-xs font-bold transition cursor-pointer flex flex-col items-center gap-0.5"
               >
-                {t("flashcards.dificil", "Difícil")} (2d)
+                <span>{t("flashcards.dificil", "Difícil")} (2d)</span>
+                <span className="hidden sm:inline font-mono text-[10px] text-amber-500/80">[2]</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleRateCard("good")}
-                className="p-3 rounded-2xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 border border-blue-500/30 text-xs font-bold transition cursor-pointer"
+                className="p-3 rounded-2xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 border border-blue-500/30 text-xs font-bold transition cursor-pointer flex flex-col items-center gap-0.5"
               >
-                {t("flashcards.bom", "Bom")} (4d)
+                <span>{t("flashcards.bom", "Bom")} (4d)</span>
+                <span className="hidden sm:inline font-mono text-[10px] text-blue-500/80">[3] ou [Espaço]</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleRateCard("easy")}
-                className="p-3 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 text-xs font-bold transition cursor-pointer"
+                className="p-3 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 text-xs font-bold transition cursor-pointer flex flex-col items-center gap-0.5"
               >
-                {t("flashcards.facil", "Fácil")} (7d)
+                <span>{t("flashcards.facil", "Fácil")} (7d)</span>
+                <span className="hidden sm:inline font-mono text-[10px] text-emerald-500/80">[4]</span>
               </button>
             </div>
           ) : (
@@ -158,9 +196,10 @@ export const FlashcardsAnkiTab: React.FC<FlashcardsAnkiTabProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFlipped(true)}
-                className="px-6 py-2.5 rounded-xl bg-[var(--app-primary)] text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-[var(--app-primary)] text-white text-xs font-bold shadow-xs cursor-pointer inline-flex items-center gap-2"
               >
-                {t("flashcards.mostrar_resposta", "Mostrar Resposta")}
+                <span>{t("flashcards.mostrar_resposta", "Mostrar Resposta")}</span>
+                <span className="hidden sm:inline text-[10px] bg-white/20 px-1.5 py-0.5 rounded font-mono">[Espaço]</span>
               </button>
             </div>
           )}

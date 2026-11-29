@@ -9,14 +9,23 @@ import {
   HelpCircle,
   ChevronRight,
   Sparkles,
+  ShieldCheck,
 } from "lucide-react";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
+import { getEnrolledAcademicCourses } from "../../services/avaGameContentService";
+import {
+  getCoherentLogicChallenges,
+  markAcademicItemAsPresented,
+} from "../../services/academicGameBankService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
 
 interface BrainChallengeGameProps {
   userId: string;
   userName: string;
   sessionToken: string;
+  initialCourse?: string;
+  initialTopic?: string;
   onFinishGame: (payload: SessionResultPayload) => void;
   onExit: () => void;
 }
@@ -30,6 +39,7 @@ interface LogicStage {
   options: (string | number)[];
   correctAnswer: string | number;
   explanation: string;
+  referenceSource?: string;
 }
 
 const BRAIN_STAGES: LogicStage[] = [
@@ -90,21 +100,24 @@ const BRAIN_STAGES: LogicStage[] = [
   },
 ];
 
-import { getEnrolledAcademicCourses } from "../../services/avaGameContentService";
-
 export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
   userId,
   sessionToken,
+  initialCourse,
+  initialTopic,
   onFinishGame,
   onExit,
 }) => {
   const enrolledCourses = getEnrolledAcademicCourses();
   const [selectedCourse, setSelectedCourse] = useState<string>(
+    initialCourse ||
     enrolledCourses.find((c) => c.name.toLowerCase().includes("algo") || c.name.toLowerCase().includes("info") || c.name.toLowerCase().includes("matem"))?.name ||
     enrolledCourses[0]?.name ||
-    "Algoritmos e Estrutura de Dados II"
+    "Teoria Geral da Administração II"
   );
+  const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic || "");
 
+  const [stages, setStages] = useState<LogicStage[]>([]);
   const [currentStageIdx, setCurrentStageIdx] = useState<number>(0);
   const [score, setScore] = useState<number>(0);
   const [selectedOption, setSelectedOption] = useState<string | number | null>(null);
@@ -117,12 +130,40 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
   const [patternActive, setPatternActive] = useState<boolean>(false);
   const [userClickedCells, setUserClickedCells] = useState<number[]>([]);
 
-  const stage = BRAIN_STAGES[currentStageIdx];
+  useEffect(() => {
+    const raw = getCoherentLogicChallenges(selectedCourse, 4);
+    if (raw && raw.length > 0) {
+      setStages(
+        raw.map((r, idx) => ({
+          id: idx + 1,
+          type: "symbol_logic",
+          title: r.title,
+          instruction: r.instruction,
+          question: r.question,
+          options: r.options,
+          correctAnswer: r.correctAnswer,
+          explanation: r.explanation,
+          referenceSource: r.referenceSource,
+        }))
+      );
+    } else {
+      setStages(BRAIN_STAGES);
+    }
+    setCurrentStageIdx(0);
+    setSelectedOption(null);
+    setIsAnswered(false);
+    setIsFinished(false);
+  }, [selectedCourse, selectedTopic]);
+
+  const activeStages = stages.length > 0 ? stages : BRAIN_STAGES;
+  const stage = activeStages[currentStageIdx] || activeStages[0];
 
   const handleSelectOption = (opt: string | number) => {
     if (isAnswered) return;
     setSelectedOption(opt);
     setIsAnswered(true);
+
+    markAcademicItemAsPresented(userId, selectedCourse, selectedTopic, "logic", stage.question);
 
     if (opt === stage.correctAnswer) {
       gameAudio.playCorrect();
@@ -134,7 +175,7 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
 
   const handleNextStage = () => {
     gameAudio.playClick();
-    if (currentStageIdx + 1 < BRAIN_STAGES.length) {
+    if (currentStageIdx + 1 < activeStages.length) {
       setCurrentStageIdx((prev) => prev + 1);
       setSelectedOption(null);
       setIsAnswered(false);
@@ -145,11 +186,43 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
         sessionToken,
         gameId: "brain_challenge",
         score,
-        phasesCompleted: BRAIN_STAGES.length,
+        phasesCompleted: activeStages.length,
         extraNote: `Desafios de lógica concluídos (${score} pts)`,
       });
     }
   };
+
+  // Suporte a teclado físico no computador (Desktop / PC)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
+        return;
+      }
+      if (isFinished) return;
+
+      if (isAnswered) {
+        if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
+          e.preventDefault();
+          handleNextStage();
+        }
+      } else {
+        const key = e.key;
+        let chosenIdx: number | null = null;
+        if (key === "1") chosenIdx = 0;
+        else if (key === "2") chosenIdx = 1;
+        else if (key === "3") chosenIdx = 2;
+        else if (key === "4") chosenIdx = 3;
+
+        if (chosenIdx !== null && stage?.options[chosenIdx] !== undefined) {
+          e.preventDefault();
+          handleSelectOption(stage.options[chosenIdx]);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFinished, isAnswered, stage]);
 
   return (
     <div className="w-full max-w-2xl mx-auto bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl shadow-xl overflow-hidden flex flex-col">
@@ -166,17 +239,6 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
-            value={selectedCourse}
-            onChange={(e) => setSelectedCourse(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--app-card)] border border-[var(--app-border)] text-[var(--app-text)] cursor-pointer"
-          >
-            {enrolledCourses.map((c) => (
-              <option key={c.id} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </select>
           <button
             onClick={() => {
               const muted = gameAudio.toggleMute();
@@ -195,10 +257,21 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
         </div>
       </div>
 
+      {/* Seletor Curricular AVA IFES */}
+      <div className="p-3 border-b border-[var(--app-border)] bg-[var(--app-bg)]/60">
+        <AcademicTopicSelectorBar
+          selectedSubject={selectedCourse}
+          onSubjectChange={setSelectedCourse}
+          selectedTopic={selectedTopic}
+          onTopicChange={setSelectedTopic}
+          compact={true}
+        />
+      </div>
+
       {/* Progresso das Fases */}
       <div className="px-6 py-3 border-b border-[var(--app-border)] bg-[var(--app-bg)]/40 flex items-center justify-between text-xs">
         <span className="font-bold text-[var(--app-text)]">
-          Fase {currentStageIdx + 1} de {BRAIN_STAGES.length}
+          Fase {currentStageIdx + 1} de {activeStages.length}
         </span>
         <span className="font-mono font-black text-emerald-500">
           Pontuação: {score}
@@ -209,9 +282,17 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
         <div className="p-6 sm:p-8 space-y-6 flex-1 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="space-y-1">
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold">
-                {stage.title}
-              </span>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold">
+                  {stage.title}
+                </span>
+                {stage.referenceSource && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-500 border border-indigo-500/20 flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3" />
+                    {stage.referenceSource}
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-[var(--app-text-muted)] mt-1">{stage.instruction}</p>
             </div>
 
@@ -260,7 +341,7 @@ export const BrainChallengeGame: React.FC<BrainChallengeGameProps> = ({
                 onClick={handleNextStage}
                 className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs tracking-wide cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <span>{currentStageIdx + 1 < BRAIN_STAGES.length ? "Próximo Desafio" : "Ver Resultados"}</span>
+                <span>{currentStageIdx + 1 < activeStages.length ? "Próximo Desafio" : "Ver Resultados"}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

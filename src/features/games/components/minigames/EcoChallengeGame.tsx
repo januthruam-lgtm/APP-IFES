@@ -22,6 +22,7 @@ import {
 } from "../../data/ecoProjects";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
+import { markAcademicItemAsPresented } from "../../services/academicGameBankService";
 
 interface EcoChallengeGameProps {
   userId: string;
@@ -40,6 +41,7 @@ interface CityIndicators {
 }
 
 export const EcoChallengeGame: React.FC<EcoChallengeGameProps> = ({
+  userId,
   sessionToken,
   onFinishGame,
   onExit,
@@ -132,6 +134,16 @@ export const EcoChallengeGame: React.FC<EcoChallengeGameProps> = ({
     setIndicators(nextIndicators);
     setCarbonSavedTotal((prev) => prev + carbonAdded);
 
+    if (selectedProjectsThisYear.length > 0) {
+      markAcademicItemAsPresented(
+        userId,
+        "Gestão da Produção, Logística e Serviços",
+        "Logística Reversa e Sustentabilidade",
+        "eco_project",
+        `Ano ${currentYear}: ${selectedProjectsThisYear.join(", ")}`
+      );
+    }
+
     if (currentYear >= TOTAL_YEARS) {
       // Conclui simulação
       setIsFinished(true);
@@ -159,14 +171,20 @@ export const EcoChallengeGame: React.FC<EcoChallengeGameProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl shadow-xl overflow-hidden flex flex-col">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/50 flex items-center justify-between">
+      <div className="px-5 py-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]/50 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-2xl bg-teal-500/15 border border-teal-500/30 text-teal-600 dark:text-teal-400 flex items-center justify-center font-bold">
             <Leaf className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Eco Challenge</h3>
-            <span className="text-xs text-[var(--app-text-muted)]">Nível 22 • Gestão Urbana e Campus Sustentável</span>
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Eco Challenge • AVA IFES</h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" />
+                LOG203 • Logística Reversa & Sustentabilidade
+              </span>
+            </div>
+            <span className="text-xs text-[var(--app-text-muted)]">Gestão Ambiental e Operações Sustentáveis nas Cadeias de Suprimentos</span>
           </div>
         </div>
 
