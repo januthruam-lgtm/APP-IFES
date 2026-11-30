@@ -96,6 +96,20 @@ export const FileQuizGeneratorModal: React.FC<FileQuizGeneratorModalProps> = ({
 
       const data = await res.json();
       setGeneratedQuiz(data.quiz);
+      try {
+        const { saveCustomStudyMaterial } = await import("../../utils/courseSync");
+        const digestText = (data.quiz?.questions || [])
+          .map((q: any) => `${q.question} | ${q.explanation || ""}`)
+          .join("\n");
+        if (digestText) {
+          saveCustomStudyMaterial(
+            data.quiz?.title || selectedFile.name,
+            selectedFile.name,
+            digestText,
+            "quiz_file"
+          );
+        }
+      } catch {}
     } catch (err: any) {
       setErrorMsg(err?.message || "Erro desconhecido");
     } finally {

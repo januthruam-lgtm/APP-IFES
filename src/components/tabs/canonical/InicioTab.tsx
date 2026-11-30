@@ -27,6 +27,7 @@ import { ProgressBar } from "../../ui/ProgressBar";
 import { Badge } from "../../ui/Badge";
 import { loadSyncedAssignments } from "../../../utils/courseSync";
 import { Pet3DView } from "../../pet3d/Pet3DView";
+import { UserAvatar } from "../../ui/UserAvatar";
 import { getSafeDisplayName } from "../../../utils/userDisplayName";
 import { getPetDefinition } from "../../../features/gamificacao/petCatalog";
 
@@ -156,13 +157,22 @@ export const InicioTab: React.FC<InicioTabProps> = ({
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       {/* 1. Cabeçalho com Saudação e Ofensiva */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[var(--app-text)] tracking-tight">
-            {saudacao}, {getSafeDisplayName(user)}!
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--app-text-muted)] mt-0.5">
-            Aqui está o panorama dos seus estudos para hoje.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <UserAvatar
+            user={user}
+            size="md"
+            showEditBadge
+            onClick={() => onNavigate("perfil")}
+            title="Abrir meu perfil e foto"
+          />
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black text-[var(--app-text)] tracking-tight">
+              {saudacao}, {getSafeDisplayName(user)}!
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--app-text-muted)] mt-0.5">
+              Aqui está o panorama dos seus estudos para hoje.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">

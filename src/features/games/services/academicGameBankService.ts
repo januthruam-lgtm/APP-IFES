@@ -10,6 +10,7 @@ import { IfesCourse, IfesAssignment } from "../../../types";
 import { loadSyncedCourses, loadSyncedAssignments, DEFAULT_IFES_COURSES } from "../../../utils/courseSync";
 import { FirestoreService } from "../../../lib/firestoreService";
 import { normalizeQuestionText, isSemanticallySimilar } from "./quizIaService";
+import { getInterpretedSubjectPack } from "./curriculumStore";
 
 export interface AcademicTopicDefinition {
   id: string;
@@ -86,11 +87,22 @@ export interface AcademicLogicChallengeItem {
   referenceSource: string;
 }
 
+export type AcademicItemType =
+  | "quiz"
+  | "memory"
+  | "word"
+  | "math"
+  | "logic"
+  | "code_breaker"
+  | "eco_project"
+  | "tycoon_operations"
+  | "brain_challenge";
+
 export interface AcademicItemHistoryRecord {
   id: string;
   courseId: string;
   topicName: string;
-  itemType: "quiz" | "memory" | "word" | "math" | "logic";
+  itemType: AcademicItemType;
   normalizedSnippet: string;
   presentedAt: string;
 }
@@ -1021,7 +1033,310 @@ export const OFFICIAL_IFES_CURRICULAR_DATABASE: Record<string, {
       { id: "l_cont_1", courseId: "ifes-cont206", courseName: "Contabilidade Geral e Tributária", topicName: "Escrituração", title: "Partidas Dobradas na Prática", instruction: "Identifique o lançamento correto da operação:", question: "Ao comprar R$ 5.000 de materiais de escritório à vista em dinheiro, a escrituração correta é:", options: ["Debita Estoque de Materiais (aumento do Ativo) e Credita Caixa (redução do Ativo)", "Credita Estoque e Debita Despesa sem contrapartida", "Debita Passivo e Credita Receita", "Lançamento em conta de compensação"], correctAnswer: "Debita Estoque de Materiais (aumento do Ativo) e Credita Caixa (redução do Ativo)", explanation: "O fato permutativo transfere valor entre elementos do próprio Ativo sem alterar o Patrimônio Líquido inicial.", referenceSource: "AVA IFES • Partidas Dobradas" },
     ],
   },
+
+  // 9. PROGRAMAÇÃO WEB (FRONT-END & BACK-END)
+  "Programação Web (Front-End & Back-End)": {
+    topics: [
+      { id: "web_u1", name: "HTML5 Semântico e Acessibilidade", unitName: "Unidade 1 - Estruturação Web", description: "Tags semânticas, SEO e diretrizes WCAG.", keyConcepts: ["header/main/article", "ARIA", "Semântica", "Formulários"], referenceSummary: "Ementa oficial IFES - Programação Web Unidade 1.", difficulty: "Fácil" },
+      { id: "web_u2", name: "CSS3, Flexbox, Grid e Responsividade", unitName: "Unidade 2 - Estilização Moderna", description: "Layout fluido, Media Queries e Design Systems.", keyConcepts: ["Flexbox", "CSS Grid", "Media Queries", "Box Model"], referenceSummary: "Ementa oficial IFES - Programação Web Unidade 2.", difficulty: "Médio" },
+      { id: "web_u3", name: "JavaScript Assíncrono e APIs REST", unitName: "Unidade 3 - Interatividade e Back-End", description: "Fetch API, Promises, async/await, JSON e verbos HTTP.", keyConcepts: ["Async/Await", "REST", "JSON", "Status HTTP"], referenceSummary: "Ementa oficial IFES - Programação Web Unidade 3.", difficulty: "Difícil" },
+    ],
+    questions: [
+      { id: "q_web_1", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicId: "web_u1", topicName: "HTML5 Semântico e Acessibilidade", unitName: "Unidade 1", question: "No HTML5 semântico, qual tag deve envolver o conteúdo principal único e central da página, auxiliando leitores de tela?", options: ["<main>", "<div>", "<span>", "<marquee>"], correctIndex: 0, explanation: "A tag <main> delimita o conteúdo dominante do documento, melhorando acessibilidade (WCAG) e indexação.", difficulty: "Fácil", referenceSource: "AVA IFES • Programação Web Unidade 1" },
+      { id: "q_web_2", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicId: "web_u2", topicName: "CSS3, Flexbox, Grid e Responsividade", unitName: "Unidade 2", question: "No CSS Flexbox, qual propriedade alinha os itens filhos ao longo do eixo principal (main axis)?", options: ["justify-content", "align-items", "z-index", "grid-template"], correctIndex: 0, explanation: "justify-content controla a distribuição no eixo principal, enquanto align-items atua no eixo transversal.", difficulty: "Médio", referenceSource: "AVA IFES • Programação Web Unidade 2" },
+      { id: "q_web_3", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicId: "web_u3", topicName: "JavaScript Assíncrono e APIs REST", unitName: "Unidade 3", question: "Em uma API RESTful, qual código de status HTTP indica que um novo recurso foi criado com sucesso via POST?", options: ["201 Created", "404 Not Found", "500 Internal Server Error", "301 Moved Permanently"], correctIndex: 0, explanation: "O status 201 Created confirma criação de recurso no servidor; 200 OK indica sucesso genérico.", difficulty: "Médio", referenceSource: "AVA IFES • Programação Web Unidade 3" },
+    ],
+    memoryPairs: [
+      { id: "mem_web_1", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "HTML5 Semântico e Acessibilidade", termA: "Tag <main>", termB: "Delimita o conteúdo principal único para acessibilidade e SEO", hint: "Semântica HTML5", referenceSource: "AVA IFES" },
+      { id: "mem_web_2", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "CSS3, Flexbox, Grid e Responsividade", termA: "Flexbox", termB: "Modelo de layout unidimensional para alinhar linhas ou colunas", hint: "CSS3 Layout", referenceSource: "AVA IFES" },
+      { id: "mem_web_3", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", termA: "Promise", termB: "Objeto que representa conclusão ou falha futura de operação assíncrona", hint: "JS Assíncrono", referenceSource: "AVA IFES" },
+      { id: "mem_web_4", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", termA: "Status 201", termB: "Resposta HTTP que confirma criação de novo recurso via POST", hint: "API REST", referenceSource: "AVA IFES" },
+      { id: "mem_web_5", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", termA: "CORS", termB: "Mecanismo de segurança que controla requisições entre origens distintas", hint: "Segurança Web", referenceSource: "AVA IFES" },
+      { id: "mem_web_6", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "CSS3, Flexbox, Grid e Responsividade", termA: "CSS Grid", termB: "Sistema bidimensional de layout baseado em linhas e colunas", hint: "Layout 2D", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_web_1", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", word: "PROMISE", displayWord: "Promise", hint: "Objeto JavaScript para lidar com operações assíncronas", explanation: "Promises podem estar pendentes, resolvidas ou rejeitadas.", referenceSource: "AVA IFES" },
+      { id: "w_web_2", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "HTML5 Semântico e Acessibilidade", word: "SEMANTICA", displayWord: "Semântica", hint: "Uso de tags HTML com significado claro para navegador e leitores", explanation: "Tags como article, nav e header dão significado estrutural ao DOM.", referenceSource: "AVA IFES" },
+      { id: "w_web_3", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "CSS3, Flexbox, Grid e Responsividade", word: "FLEXBOX", displayWord: "Flexbox", hint: "Modelo CSS para distribuição flexível em um eixo", explanation: "Facilita alinhamento responsivo sem hacks de posicionamento.", referenceSource: "AVA IFES" },
+      { id: "w_web_4", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", word: "ENDPOINT", displayWord: "Endpoint", hint: "URL específica exposta por uma API para receber requisições", explanation: "Cada endpoint atende verbos HTTP específicos como GET ou POST.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_web_1", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "CSS3, Flexbox, Grid e Responsividade", equation: "Um contêiner tem 1200px de largura com 4 colunas iguais de Grid e gap de 20px entre elas (3 gaps). Qual a largura de cada coluna?", options: [275, 285, 295, 300], correctAnswer: 285, type: "Computacional", explanation: "Largura útil = 1200 - (3 × 20) = 1140px. 1140 ÷ 4 = 285px.", referenceSource: "AVA IFES • CSS Grid" },
+      { id: "m_web_2", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", equation: "Uma API com limite de 120 req/min recebeu 3 requisições por segundo durante 30 segundos. Quantas requisições restam na cota?", options: [20, 30, 45, 60], correctAnswer: 30, type: "Computacional", explanation: "Consumidas = 3 × 30 = 90. Restam 120 - 90 = 30 requisições.", referenceSource: "AVA IFES • APIs REST" },
+    ],
+    logicChallenges: [
+      { id: "l_web_1", courseId: "ifes-info-web", courseName: "Programação Web (Front-End & Back-End)", topicName: "JavaScript Assíncrono e APIs REST", title: "Event Loop em JavaScript", instruction: "Determine a ordem de execução no console:", question: "console.log('A'); setTimeout(() => console.log('B'), 0); Promise.resolve().then(() => console.log('C')); console.log('D');", options: ["A, D, C, B", "A, B, C, D", "A, C, D, B", "D, A, B, C"], correctAnswer: "A, D, C, B", explanation: "Código síncrono roda primeiro (A, D), depois a fila de microtasks (Promise C), e por fim macrotasks (setTimeout B).", referenceSource: "AVA IFES • Event Loop JS" },
+    ],
+  },
+
+  // 10. ALGORITMOS E ESTRUTURA DE DADOS II
+  "Algoritmos e Estrutura de Dados II": {
+    topics: [
+      { id: "edd_u1", name: "Complexidade de Algoritmos (Big-O)", unitName: "Unidade 1 - Análise Assintótica", description: "Cálculo de tempo e espaço assintóticos: O(1), O(log n), O(n), O(n²).", keyConcepts: ["Notação Big-O", "Pior Caso", "Busca Binária", "Crescimento"], referenceSummary: "Ementa oficial IFES - Estruturas de Dados II.", difficulty: "Médio" },
+      { id: "edd_u2", name: "Pilhas, Filas e Listas Encadeadas", unitName: "Unidade 2 - Estruturas Lineares", description: "Alocação dinâmica, ponteiros, LIFO e FIFO.", keyConcepts: ["LIFO", "FIFO", "Nós e Ponteiros", "Complexidade O(1)"], referenceSummary: "Ementa oficial IFES - Estruturas Lineares.", difficulty: "Médio" },
+      { id: "edd_u3", name: "Árvores Binárias, Grafos e Ordenação", unitName: "Unidade 3 - Estruturas Não-Lineares", description: "BST, percursos (pré/em/pós-ordem), QuickSort, MergeSort e BFS/DFS.", keyConcepts: ["BST", "MergeSort", "Recursão", "Grafos"], referenceSummary: "Ementa oficial IFES - Árvores e Ordenação.", difficulty: "Difícil" },
+    ],
+    questions: [
+      { id: "q_edd_1", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicId: "edd_u1", topicName: "Complexidade de Algoritmos (Big-O)", unitName: "Unidade 1", question: "Qual é a complexidade de tempo no pior caso da Busca Binária em um vetor ordenado de N elementos?", options: ["O(log n)", "O(n)", "O(n²)", "O(n log n)"], correctIndex: 0, explanation: "A cada comparação a busca binária descarta metade do espaço de busca, resultando em O(log₂ n).", difficulty: "Médio", referenceSource: "AVA IFES • Análise Assintótica" },
+      { id: "q_edd_2", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicId: "edd_u2", topicName: "Pilhas, Filas e Listas Encadeadas", unitName: "Unidade 2", question: "Em uma estrutura de dados do tipo Pilha (Stack), a política de acesso e remoção dos elementos segue o princípio:", options: ["LIFO (Last In, First Out)", "FIFO (First In, First Out)", "Acesso Aleatório Direto", "Ordenação por Prioridade"], correctIndex: 0, explanation: "Na Pilha, o último elemento inserido (push) no topo é sempre o primeiro a ser removido (pop).", difficulty: "Fácil", referenceSource: "AVA IFES • Estruturas Lineares" },
+      { id: "q_edd_3", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicId: "edd_u3", topicName: "Árvores Binárias, Grafos e Ordenação", unitName: "Unidade 3", question: "Em uma Árvore Binária de Busca (BST), qual percurso visita os nós exatamente em ordem crescente de valores?", options: ["Em-ordem (In-order)", "Pré-ordem (Pre-order)", "Pós-ordem (Post-order)", "Busca em Largura (BFS)"], correctIndex: 0, explanation: "O percurso Em-ordem visita subárvore esquerda, raiz e subárvore direita, produzindo sequência ordenada na BST.", difficulty: "Difícil", referenceSource: "AVA IFES • Árvores Binárias" },
+    ],
+    memoryPairs: [
+      { id: "mem_edd_1", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Complexidade de Algoritmos (Big-O)", termA: "O(log n)", termB: "Complexidade da Busca Binária ao dividir o vetor ao meio", hint: "Logarítmica", referenceSource: "AVA IFES" },
+      { id: "mem_edd_2", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Pilhas, Filas e Listas Encadeadas", termA: "Pilha (LIFO)", termB: "Último elemento inserido no topo é o primeiro a sair", hint: "Push / Pop", referenceSource: "AVA IFES" },
+      { id: "mem_edd_3", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Pilhas, Filas e Listas Encadeadas", termA: "Fila (FIFO)", termB: "Primeiro elemento enfileirado é o primeiro atendido", hint: "Enqueue / Dequeue", referenceSource: "AVA IFES" },
+      { id: "mem_edd_4", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Árvores Binárias, Grafos e Ordenação", termA: "MergeSort", termB: "Ordenação por divisão e conquista com complexidade O(n log n)", hint: "Estável", referenceSource: "AVA IFES" },
+      { id: "mem_edd_5", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Árvores Binárias, Grafos e Ordenação", termA: "Tabela Hash", termB: "Mapeamento chave-valor com busca média em tempo constante O(1)", hint: "Hashing", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_edd_1", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Árvores Binárias, Grafos e Ordenação", word: "RECURSAO", displayWord: "Recursão", hint: "Técnica em que uma função chama a si mesma até o caso base", explanation: "Essencial para árvores, grafos e algoritmos de divisão e conquista.", referenceSource: "AVA IFES" },
+      { id: "w_edd_2", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Pilhas, Filas e Listas Encadeadas", word: "PONTEIRO", displayWord: "Ponteiro", hint: "Referência de memória usada para encadear nós em listas dinâmicas", explanation: "Permite conectar elementos não contíguos na memória RAM.", referenceSource: "AVA IFES" },
+      { id: "w_edd_3", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Árvores Binárias, Grafos e Ordenação", word: "ARVORE", displayWord: "Árvore", hint: "Estrutura hierárquica acíclica composta por raiz, nós e folhas", explanation: "Árvores binárias otimizam buscas, índices e expressões.", referenceSource: "AVA IFES" },
+      { id: "w_edd_4", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Árvores Binárias, Grafos e Ordenação", word: "GRAFO", displayWord: "Grafo", hint: "Estrutura de vértices conectados por arestas direcionadas ou não", explanation: "Modela redes, rotas e dependências entre entidades.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_edd_1", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Complexidade de Algoritmos (Big-O)", equation: "Um vetor ordenado tem 1.024 elementos. No máximo quantas comparações a Busca Binária realiza para encontrar um item?", options: [8, 10, 11, 16], correctAnswer: 11, type: "Computacional", explanation: "log₂(1024) = 10 divisões + 1 comparação final no caso limite (≈ 11 comparações).", referenceSource: "AVA IFES • Busca Binária" },
+      { id: "m_edd_2", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Árvores Binárias, Grafos e Ordenação", equation: "Quantos nós no máximo possui uma árvore binária cheia de altura h = 3 (níveis 0, 1, 2 e 3)?", options: [7, 14, 15, 16], correctAnswer: 15, type: "Computacional", explanation: "2^(h+1) - 1 = 2^4 - 1 = 16 - 1 = 15 nós.", referenceSource: "AVA IFES • Árvores Binárias" },
+    ],
+    logicChallenges: [
+      { id: "l_edd_1", courseId: "ifes-info-algo", courseName: "Algoritmos e Estrutura de Dados II", topicName: "Pilhas, Filas e Listas Encadeadas", title: "Simulação de Pilha", instruction: "Acompanhe as operações push/pop na pilha vazia:", question: "push(10), push(20), pop(), push(30), push(40), pop(). Qual elemento está no topo da pilha?", options: ["30", "10", "20", "40"], correctAnswer: "30", explanation: "Após push(10), push(20) -> pop tira 20. push(30), push(40) -> pop tira 40. Resta 30 no topo.", referenceSource: "AVA IFES • Pilhas" },
+    ],
+  },
+
+  // 11. BANCO DE DADOS I E MODELAGEM RELACIONAL
+  "Banco de Dados I e Modelagem Relacional": {
+    topics: [
+      { id: "bd_u1", name: "Modelagem Conceitual (DER e Cardinalidade)", unitName: "Unidade 1 - Projeto de Dados", description: "Entidades, atributos, relacionamentos N:N e chaves.", keyConcepts: ["DER", "Cardinalidade", "Entidade Forte", "Chave Estrangeira"], referenceSummary: "Ementa oficial IFES - Banco de Dados I.", difficulty: "Fácil" },
+      { id: "bd_u2", name: "Normalização (1FN, 2FN, 3FN)", unitName: "Unidade 2 - Integridade Relacional", description: "Eliminação de redundâncias e dependências transitivas.", keyConcepts: ["1FN", "2FN", "3FN", "Dependência Funcional"], referenceSummary: "Ementa oficial IFES - Formas Normais.", difficulty: "Difícil" },
+      { id: "bd_u3", name: "Linguagem SQL (DDL, DML, JOINs)", unitName: "Unidade 3 - Consultas Relacionais", description: "SELECT, WHERE, GROUP BY, INNER/LEFT JOIN e integridade referencial.", keyConcepts: ["INNER JOIN", "GROUP BY", "PRIMARY KEY", "ACID"], referenceSummary: "Ementa oficial IFES - SQL.", difficulty: "Médio" },
+    ],
+    questions: [
+      { id: "q_bd_1", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicId: "bd_u1", topicName: "Modelagem Conceitual (DER e Cardinalidade)", unitName: "Unidade 1", question: "Na modelagem relacional, quando duas entidades possuem um relacionamento Muitos-para-Muitos (N:N), como ele é implementado no projeto lógico?", options: ["Criando uma tabela associativa intermediária com chaves estrangeiras de ambas", "Armazenando uma lista separada por vírgulas em uma coluna", "Fundindo todas as colunas em uma única tabela sem chave", "Ignorando a cardinalidade no banco"], correctIndex: 0, explanation: "Relacionamentos N:N originam uma tabela associativa contendo as chaves estrangeiras das entidades envolvidas.", difficulty: "Médio", referenceSource: "AVA IFES • Modelagem Relacional" },
+      { id: "q_bd_2", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicId: "bd_u2", topicName: "Normalização (1FN, 2FN, 3FN)", unitName: "Unidade 2", question: "Para que uma tabela esteja na Terceira Forma Normal (3FN), além de estar na 2FN, ela não pode conter:", options: ["Dependências transitivas entre atributos não-chave", "Chaves primárias numéricas", "Índices compostos", "Campos do tipo VARCHAR"], correctIndex: 0, explanation: "Na 3FN todo atributo não-chave deve depender exclusivamente da chave primária, nunca de outro atributo não-chave.", difficulty: "Difícil", referenceSource: "AVA IFES • Normalização" },
+      { id: "q_bd_3", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicId: "bd_u3", topicName: "Linguagem SQL (DDL, DML, JOINs)", unitName: "Unidade 3", question: "Em SQL, qual cláusula filtra os grupos formados pelo GROUP BY após a aplicação de funções de agregação como COUNT ou SUM?", options: ["HAVING", "WHERE", "ORDER BY", "DISTINCT"], correctIndex: 0, explanation: "WHERE filtra linhas individuais antes do agrupamento; HAVING filtra grupos agregados após o GROUP BY.", difficulty: "Médio", referenceSource: "AVA IFES • SQL Consultas" },
+    ],
+    memoryPairs: [
+      { id: "mem_bd_1", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Linguagem SQL (DDL, DML, JOINs)", termA: "ACID", termB: "Atomicidade, Consistência, Isolamento e Durabilidade das transações", hint: "Transações", referenceSource: "AVA IFES" },
+      { id: "mem_bd_2", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Linguagem SQL (DDL, DML, JOINs)", termA: "FOREIGN KEY", termB: "Garante integridade referencial ligando coluna à chave de outra tabela", hint: "Relacionamento", referenceSource: "AVA IFES" },
+      { id: "mem_bd_3", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Normalização (1FN, 2FN, 3FN)", termA: "1ª Forma Normal", termB: "Exige atributos atômicos sem grupos repetitivos em células", hint: "Atomicidade", referenceSource: "AVA IFES" },
+      { id: "mem_bd_4", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Linguagem SQL (DDL, DML, JOINs)", termA: "LEFT JOIN", termB: "Retorna todos os registros da tabela à esquerda mesmo sem par à direita", hint: "Junção SQL", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_bd_1", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Modelagem Conceitual (DER e Cardinalidade)", word: "ENTIDADE", displayWord: "Entidade", hint: "Objeto do mundo real representado por uma tabela no DER", explanation: "Entidades possuem atributos e relacionam-se no modelo conceitual.", referenceSource: "AVA IFES" },
+      { id: "w_bd_2", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Linguagem SQL (DDL, DML, JOINs)", word: "CONSULTA", displayWord: "Consulta", hint: "Comando SELECT utilizado para extrair dados filtrados", explanation: "Consultas SQL combinam projeção, seleção e junção de tabelas.", referenceSource: "AVA IFES" },
+      { id: "w_bd_3", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Linguagem SQL (DDL, DML, JOINs)", word: "INDICE", displayWord: "Índice", hint: "Estrutura auxiliar para acelerar buscas no banco de dados", explanation: "Índices em B-Tree reduzem drasticamente varreduras sequenciais.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_bd_1", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Linguagem SQL (DDL, DML, JOINs)", equation: "Uma tabela Alunos tem 40 registros e Turmas tem 5 registros. Um CROSS JOIN (produto cartesiano) retornará quantas linhas?", options: [45, 160, 200, 400], correctAnswer: 200, type: "Computacional", explanation: "Produto cartesiano multiplica as cardinalidades: 40 × 5 = 200 linhas.", referenceSource: "AVA IFES • Álgebra Relacional" },
+    ],
+    logicChallenges: [
+      { id: "l_bd_1", courseId: "ifes-info-bd", courseName: "Banco de Dados I e Modelagem Relacional", topicName: "Normalização (1FN, 2FN, 3FN)", title: "Identificação de Violação da 1FN", instruction: "Avalie o esquema da tabela FUNCIONARIO(id, nome, telefones):", question: "Se a coluna 'telefones' armazena '27-9999-1111, 27-8888-2222' na mesma célula, qual forma normal foi violada?", options: ["1ª Forma Normal (1FN - atributo multivalorado)", "Apenas 3ª Forma Normal", "Nenhuma forma normal", "Integridade de domínio booleano"], correctAnswer: "1ª Forma Normal (1FN - atributo multivalorado)", explanation: "A 1FN exige que todas as colunas possuam valores atômicos indivisíveis.", referenceSource: "AVA IFES • Normalização" },
+    ],
+  },
+
+  // 12. REDES DE COMPUTADORES E PROTOCOLOS DE INTERNET
+  "Redes de Computadores e Protocolos de Internet": {
+    topics: [
+      { id: "red_u1", name: "Modelos OSI e TCP/IP", unitName: "Unidade 1 - Arquitetura em Camadas", description: "Camadas Física, Enlace, Rede, Transporte e Aplicação.", keyConcepts: ["Modelo OSI", "TCP vs UDP", "IPv4/IPv6", "Encapsulamento"], referenceSummary: "Ementa oficial IFES - Redes de Computadores.", difficulty: "Médio" },
+      { id: "red_u2", name: "Endereçamento IP, Sub-redes e Roteamento", unitName: "Unidade 2 - Camada de Rede", description: "Máscaras CIDR, gateway padrão, NAT e ICMP.", keyConcepts: ["CIDR", "Máscara de Sub-rede", "NAT", "Roteador"], referenceSummary: "Ementa oficial IFES - Sub-redes IP.", difficulty: "Difícil" },
+      { id: "red_u3", name: "Protocolos de Aplicação (DNS, HTTP, DHCP)", unitName: "Unidade 3 - Serviços de Rede", description: "Resolução de nomes, alocação dinâmica de IP e HTTPS/TLS.", keyConcepts: ["DNS", "DHCP", "HTTP/HTTPS", "Portas TCP"], referenceSummary: "Ementa oficial IFES - Serviços de Rede.", difficulty: "Fácil" },
+    ],
+    questions: [
+      { id: "q_red_1", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicId: "red_u1", topicName: "Modelos OSI e TCP/IP", unitName: "Unidade 1", question: "Qual protocolo da camada de Transporte garante entrega ordenada, controle de fluxo e confirmação de recebimento (handshake de 3 vias)?", options: ["TCP", "UDP", "ICMP", "ARP"], correctIndex: 0, explanation: "O TCP (Transmission Control Protocol) é orientado à conexão e confiável, diferente do UDP que é não orientado à conexão.", difficulty: "Fácil", referenceSource: "AVA IFES • Camada de Transporte" },
+      { id: "q_red_2", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicId: "red_u3", topicName: "Protocolos de Aplicação (DNS, HTTP, DHCP)", unitName: "Unidade 3", question: "Qual serviço de rede traduz nomes de domínio legíveis (como ifes.edu.br) para endereços IP numéricos?", options: ["DNS (Domain Name System)", "DHCP", "FTP", "SMTP"], correctIndex: 0, explanation: "O DNS realiza a resolução hierárquica de nomes de domínio para IPs.", difficulty: "Fácil", referenceSource: "AVA IFES • Serviços de Aplicação" },
+    ],
+    memoryPairs: [
+      { id: "mem_red_1", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Modelos OSI e TCP/IP", termA: "TCP", termB: "Transporte confiável com handshake e retransmissão de pacotes", hint: "Camada 4", referenceSource: "AVA IFES" },
+      { id: "mem_red_2", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Protocolos de Aplicação (DNS, HTTP, DHCP)", termA: "DNS", termB: "Traduz domínios como ifes.edu.br para endereços IP", hint: "Porta 53", referenceSource: "AVA IFES" },
+      { id: "mem_red_3", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Protocolos de Aplicação (DNS, HTTP, DHCP)", termA: "DHCP", termB: "Atribui automaticamente IP, máscara e gateway na rede", hint: "Configuração IP", referenceSource: "AVA IFES" },
+      { id: "mem_red_4", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Endereçamento IP, Sub-redes e Roteamento", termA: "Switch", termB: "Comuta quadros na Camada de Enlace usando endereços MAC", hint: "Camada 2", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_red_1", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Endereçamento IP, Sub-redes e Roteamento", word: "ROTEADOR", displayWord: "Roteador", hint: "Equipamento da Camada 3 que interliga redes distintas por IP", explanation: "Define a melhor rota para os pacotes entre redes diferentes.", referenceSource: "AVA IFES" },
+      { id: "w_red_2", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Modelos OSI e TCP/IP", word: "PACOTE", displayWord: "Pacote", hint: "Unidade de dados encapsulada na camada de Rede", explanation: "Contém cabeçalho IP de origem e destino além da carga útil.", referenceSource: "AVA IFES" },
+      { id: "w_red_3", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Protocolos de Aplicação (DNS, HTTP, DHCP)", word: "LATENCIA", displayWord: "Latência", hint: "Tempo de atraso para um pacote viajar da origem ao destino", explanation: "Medida em milissegundos (ms) pelo utilitário ping.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_red_1", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Endereçamento IP, Sub-redes e Roteamento", equation: "Em uma sub-rede IPv4 /26 (6 bits para hosts), quantos endereços de host utilizáveis existem (descontando rede e broadcast)?", options: [30, 62, 64, 126], correctAnswer: 62, type: "Computacional", explanation: "2^6 - 2 = 64 - 2 = 62 hosts válidos.", referenceSource: "AVA IFES • Sub-redes CIDR" },
+    ],
+    logicChallenges: [
+      { id: "l_red_1", courseId: "ifes-info-redes", courseName: "Redes de Computadores e Protocolos de Internet", topicName: "Modelos OSI e TCP/IP", title: "Diagnóstico de Conectividade", instruction: "Analise o sintoma de falha de rede no laboratório:", question: "O comando 'ping 8.8.8.8' responde normalmente, mas 'ping google.com' falha por host desconhecido. Qual serviço falhou?", options: ["DNS (resolução de nomes)", "Placa de rede física", "Cabo Ethernet desconectado", "Protocolo ARP local"], correctAnswer: "DNS (resolução de nomes)", explanation: "Há conectividade IP direta até 8.8.8.8, logo o problema está apenas na tradução do nome pelo DNS.", referenceSource: "AVA IFES • Redes" },
+    ],
+  },
+
+  // 13. MATEMÁTICA E SUAS TECNOLOGIAS (BASE COMUM / APLICADA)
+  "Matemática e Suas Tecnologias": {
+    topics: [
+      { id: "mat_u1", name: "Funções de 1º e 2º Graus", unitName: "Unidade 1 - Álgebra e Gráficos", description: "Raízes, vértice da parábola, crescimento e modelagem de problemas.", keyConcepts: ["Coeficiente Angular", "Bhaskara", "Vértice", "Domínio e Imagem"], referenceSummary: "Ementa oficial IFES - Matemática Unidade 1.", difficulty: "Médio" },
+      { id: "mat_u2", name: "Progressões (PA e PG) e Porcentagem", unitName: "Unidade 2 - Sequências e Proporções", description: "Termo geral, soma dos termos e juros compostos.", keyConcepts: ["Razão da PA", "Razão da PG", "Fator de Aumento", "Juros"], referenceSummary: "Ementa oficial IFES - Matemática Unidade 2.", difficulty: "Médio" },
+      { id: "mat_u3", name: "Geometria, Trigonometria e Estatística", unitName: "Unidade 3 - Medidas e Dados", description: "Teorema de Pitágoras, seno/cosseno, média, mediana e probabilidade.", keyConcepts: ["Pitágoras", "Seno e Cosseno", "Mediana", "Probabilidade"], referenceSummary: "Ementa oficial IFES - Matemática Unidade 3.", difficulty: "Difícil" },
+    ],
+    questions: [
+      { id: "q_mat_1", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicId: "mat_u1", topicName: "Funções de 1º e 2º Graus", unitName: "Unidade 1", question: "Para uma função quadrática f(x) = ax² + bx + c com a < 0, o gráfico é uma parábola com concavidade voltada para:", options: ["Baixo, possuindo um ponto de máximo no vértice", "Cima, possuindo um ponto de mínimo no vértice", "A direita no eixo das ordenadas", "Uma reta horizontal constante"], correctIndex: 0, explanation: "Quando o coeficiente 'a' é negativo, a parábola tem concavidade para baixo e o vértice representa o valor máximo.", difficulty: "Fácil", referenceSource: "AVA IFES • Matemática Unidade 1" },
+      { id: "q_mat_2", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicId: "mat_u2", topicName: "Progressões (PA e PG) e Porcentagem", unitName: "Unidade 2", question: "Em uma Progressão Aritmética (PA) onde a₁ = 4 e razão r = 3, qual é o valor do 10º termo (a₁₀)?", options: ["31", "30", "34", "27"], correctIndex: 0, explanation: "aₙ = a₁ + (n - 1)r => a₁₀ = 4 + 9×3 = 4 + 27 = 31.", difficulty: "Médio", referenceSource: "AVA IFES • Progressões Aritméticas" },
+      { id: "q_mat_3", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicId: "mat_u3", topicName: "Geometria, Trigonometria e Estatística", unitName: "Unidade 3", question: "Em um conjunto ordenado com número par de observações {2, 4, 8, 12}, como se calcula a mediana?", options: ["Média aritmética dos dois valores centrais: (4 + 8) ÷ 2 = 6", "Somando todos e dividindo por 4", "Escolhendo o maior valor do conjunto", "Subtraindo o menor valor do maior"], correctIndex: 0, explanation: "Com número par de dados ordenados, a mediana é a média dos dois elementos centrais.", difficulty: "Médio", referenceSource: "AVA IFES • Estatística Descritiva" },
+    ],
+    memoryPairs: [
+      { id: "mem_mat_1", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Funções de 1º e 2º Graus", termA: "Delta (Δ > 0)", termB: "Indica duas raízes reais e distintas na equação do 2º grau", hint: "Bhaskara", referenceSource: "AVA IFES" },
+      { id: "mem_mat_2", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Geometria, Trigonometria e Estatística", termA: "Pitágoras", termB: "Quadrado da hipotenusa igual à soma dos quadrados dos catetos", hint: "Triângulo Retângulo", referenceSource: "AVA IFES" },
+      { id: "mem_mat_3", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Progressões (PA e PG) e Porcentagem", termA: "Razão da PG", termB: "Quociente constante entre um termo e seu antecessor", hint: "Progressão Geométrica", referenceSource: "AVA IFES" },
+      { id: "mem_mat_4", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Geometria, Trigonometria e Estatística", termA: "Desvio Padrão", termB: "Medida de dispersão que indica quanto os dados variam da média", hint: "Estatística", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_mat_1", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Funções de 1º e 2º Graus", word: "PARABOLA", displayWord: "Parábola", hint: "Curva simétrica que representa graficamente a função quadrática", explanation: "Seu eixo de simetria passa pelo x do vértice.", referenceSource: "AVA IFES" },
+      { id: "w_mat_2", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Geometria, Trigonometria e Estatística", word: "HIPOTENUSA", displayWord: "Hipotenusa", hint: "Maior lado de um triângulo retângulo, oposto ao ângulo de 90°", explanation: "Calculada por a² = b² + c² no Teorema de Pitágoras.", referenceSource: "AVA IFES" },
+      { id: "w_mat_3", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Geometria, Trigonometria e Estatística", word: "MEDIANA", displayWord: "Mediana", hint: "Valor central de um conjunto numérico ordenado", explanation: "Menos sensível a valores extremos (outliers) do que a média.", referenceSource: "AVA IFES" },
+      { id: "w_mat_4", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Progressões (PA e PG) e Porcentagem", word: "LOGARITMO", displayWord: "Logaritmo", hint: "Expoente ao qual a base deve ser elevada para resultar no número", explanation: "Inversa da função exponencial muito usada em escalas.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_mat_1", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Geometria, Trigonometria e Estatística", equation: "Um triângulo retângulo possui catetos medindo 6 cm e 8 cm. Qual é o comprimento da hipotenusa?", options: [9, 10, 12, 14], correctAnswer: 10, type: "Equação", explanation: "h² = 6² + 8² = 36 + 64 = 100 => h = √100 = 10 cm.", referenceSource: "AVA IFES • Geometria" },
+      { id: "m_mat_2", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Funções de 1º e 2º Graus", equation: "Dada a função f(x) = -x² + 6x - 5, qual é a coordenada x do vértice (ponto de máximo)?", options: [2, 3, 4, 6], correctAnswer: 3, type: "Função", explanation: "xv = -b / (2a) = -6 / (2 × -1) = 3.", referenceSource: "AVA IFES • Funções" },
+      { id: "m_mat_3", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Progressões (PA e PG) e Porcentagem", equation: "Em uma Progressão Geométrica com a₁ = 3 e razão q = 2, qual é o valor do 5º termo (a₅)?", options: [24, 32, 48, 96], correctAnswer: 48, type: "Função", explanation: "a₅ = a₁ × q^(5-1) = 3 × 2⁴ = 3 × 16 = 48.", referenceSource: "AVA IFES • Progressões" },
+    ],
+    logicChallenges: [
+      { id: "l_mat_1", courseId: "ifes-em-mat", courseName: "Matemática e Suas Tecnologias", topicName: "Geometria, Trigonometria e Estatística", title: "Probabilidade Condicional", instruction: "Calcule a probabilidade com atenção ao espaço amostral:", question: "Ao lançar um dado justo de 6 faces e obter um número par, qual a probabilidade de esse número ser maior que 3?", options: ["2/3 (dois terços)", "1/2 (metade)", "1/3 (um terço)", "1/6 (um sexto)"], correctAnswer: "2/3 (dois terços)", explanation: "Os números pares possíveis são {2, 4, 6} (3 resultados). Desses, {4, 6} são maiores que 3 -> 2/3.", referenceSource: "AVA IFES • Probabilidade" },
+    ],
+  },
+
+  // 14. FÍSICA GERAL E EXPERIMENTAL
+  "Física Geral e Experimental": {
+    topics: [
+      { id: "fis_u1", name: "Cinemática e Leis de Newton", unitName: "Unidade 1 - Mecânica", description: "MRU, MRUV, Inércia, F=m·a e Ação e Reação.", keyConcepts: ["Aceleração", "Força Resultante", "Atrito", "Inércia"], referenceSummary: "Ementa oficial IFES - Física Mecânica.", difficulty: "Médio" },
+      { id: "fis_u2", name: "Energia, Trabalho e Termodinâmica", unitName: "Unidade 2 - Conservação e Calor", description: "Energia cinética/potencial, calor sensível e leis dos gases.", keyConcepts: ["Energia Mecânica", "Calorimetria", "Potência", "Entropia"], referenceSummary: "Ementa oficial IFES - Termodinâmica e Energia.", difficulty: "Médio" },
+      { id: "fis_u3", name: "Eletrodinâmica e Circuitos", unitName: "Unidade 3 - Eletricidade", description: "Leis de Ohm, associação de resistores e potência elétrica.", keyConcepts: ["Lei de Ohm", "Resistência", "Corrente", "Potência (W)"], referenceSummary: "Ementa oficial IFES - Eletrodinâmica.", difficulty: "Difícil" },
+    ],
+    questions: [
+      { id: "q_fis_1", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicId: "fis_u1", topicName: "Cinemática e Leis de Newton", unitName: "Unidade 1", question: "Pela 1ª Lei de Newton (Princípio da Inércia), se a força resultante sobre um corpo for nula, o corpo:", options: ["Permanece em repouso ou em movimento retilíneo uniforme (velocidade constante)", "Acelera continuamente até atingir a velocidade máxima", "Desacelera imediatamente até parar", "Muda de direção espontaneamente"], correctIndex: 0, explanation: "Sem força resultante externa, um corpo mantém seu estado de repouso ou de MRU.", difficulty: "Fácil", referenceSource: "AVA IFES • Dinâmica" },
+      { id: "q_fis_2", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicId: "fis_u3", topicName: "Eletrodinâmica e Circuitos", unitName: "Unidade 3", question: "De acordo com a 1ª Lei de Ohm, em um resistor ôhmico submetido a tensão U constante, se a resistência R dobrar, a corrente elétrica I:", options: ["Reduz-se à metade", "Dobra de valor", "Permanece igual", "Quadruplica"], correctIndex: 0, explanation: "Como U = R · I, temos I = U / R; resistência e corrente são inversamente proporcionais.", difficulty: "Médio", referenceSource: "AVA IFES • Eletrodinâmica" },
+    ],
+    memoryPairs: [
+      { id: "mem_fis_1", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Cinemática e Leis de Newton", termA: "2ª Lei de Newton", termB: "Força resultante igual ao produto da massa pela aceleração (F = m·a)", hint: "Dinâmica", referenceSource: "AVA IFES" },
+      { id: "mem_fis_2", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Eletrodinâmica e Circuitos", termA: "1ª Lei de Ohm", termB: "Tensão elétrica igual à resistência vezes a corrente (U = R·I)", hint: "Circuitos", referenceSource: "AVA IFES" },
+      { id: "mem_fis_3", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Energia, Trabalho e Termodinâmica", termA: "Energia Cinética", termB: "Energia associada ao movimento dos corpos (Ec = mv²/2)", hint: "Mecânica", referenceSource: "AVA IFES" },
+      { id: "mem_fis_4", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Eletrodinâmica e Circuitos", termA: "Potência Elétrica", termB: "Taxa de consumo de energia dada por P = U · I em Watts", hint: "Watt", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_fis_1", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Cinemática e Leis de Newton", word: "INERCIA", displayWord: "Inércia", hint: "Tendência de um corpo resistir a variações em sua velocidade", explanation: "Diretamente ligada à massa do corpo pela 1ª Lei de Newton.", referenceSource: "AVA IFES" },
+      { id: "w_fis_2", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Eletrodinâmica e Circuitos", word: "RESISTOR", displayWord: "Resistor", hint: "Componente elétrico que limita a corrente e dissipa calor (Efeito Joule)", explanation: "Medido em Ohms (Ω), segue a relação U = R·I.", referenceSource: "AVA IFES" },
+      { id: "w_fis_3", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Energia, Trabalho e Termodinâmica", word: "ENTROPIA", displayWord: "Entropia", hint: "Grandeza termodinâmica associada à dispersão de energia e desordem", explanation: "Na 2ª Lei da Termodinâmica, tende a crescer em processos espontâneos.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_fis_1", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Eletrodinâmica e Circuitos", equation: "Um resistor de 20 Ω é ligado a uma bateria de 120 V. Qual a intensidade da corrente elétrica em Ampères (A)?", options: [4, 6, 8, 12], correctAnswer: 6, type: "Física", explanation: "I = U ÷ R = 120 ÷ 20 = 6 A.", referenceSource: "AVA IFES • Eletrodinâmica" },
+      { id: "m_fis_2", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Cinemática e Leis de Newton", equation: "Uma força resultante de 60 N atua sobre um carrinho de massa 12 kg. Qual a aceleração adquirida (em m/s²)?", options: [3, 4, 5, 6], correctAnswer: 5, type: "Física", explanation: "a = F ÷ m = 60 ÷ 12 = 5 m/s².", referenceSource: "AVA IFES • Dinâmica" },
+    ],
+    logicChallenges: [
+      { id: "l_fis_1", courseId: "ifes-em-fis", courseName: "Física Geral e Experimental", topicName: "Eletrodinâmica e Circuitos", title: "Associação em Série vs Paralelo", instruction: "Avalie o comportamento das lâmpadas residenciais:", question: "Por que as lâmpadas de uma casa são ligadas em paralelo e não em série?", options: ["Para funcionarem de forma independente na mesma tensão da rede sem apagar as demais se uma queimar", "Para dividir igualmente a tensão entre todas reduzindo o brilho", "Para aumentar a resistência equivalente ao máximo", "Para evitar a passagem de corrente elétrica"], correctAnswer: "Para funcionarem de forma independente na mesma tensão da rede sem apagar as demais se uma queimar", explanation: "Em paralelo, cada ramo recebe a tensão total (127V/220V) e possui caminho independente.", referenceSource: "AVA IFES • Eletrodinâmica" },
+    ],
+  },
+
+  // 15. QUÍMICA GERAL E EXPERIMENTAL
+  "Química Geral e Experimental": {
+    topics: [
+      { id: "qui_u1", name: "Estrutura Atômica, Tabela Periódica e Ligações", unitName: "Unidade 1 - Matéria e Ligações", description: "Ligações iônicas, covalentes, metálicas e eletronegatividade.", keyConcepts: ["Octeto", "Ligação Covalente", "Ligação Iônica", "Eletronegatividade"], referenceSummary: "Ementa oficial IFES - Química Geral.", difficulty: "Fácil" },
+      { id: "qui_u2", name: "Estequiometria e Soluções", unitName: "Unidade 2 - Cálculos Químicos", description: "Mol, massa molar, balanceamento e concentração comum/molar.", keyConcepts: ["Número de Mol", "Concentração Molar", "Reagente Limitante", "pH"], referenceSummary: "Ementa oficial IFES - Estequiometria.", difficulty: "Médio" },
+    ],
+    questions: [
+      { id: "q_qui_1", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicId: "qui_u1", topicName: "Estrutura Atômica, Tabela Periódica e Ligações", unitName: "Unidade 1", question: "Qual tipo de ligação química ocorre predominantemente pelo compartilhamento de pares de elétrons entre átomos de ametais?", options: ["Ligação Covalente", "Ligação Iônica", "Ligação Metálica", "Ponte de Sal"], correctIndex: 0, explanation: "Ametais possuem alta eletronegatividade e compartilham elétrons na ligação covalente para atingir estabilidade.", difficulty: "Fácil", referenceSource: "AVA IFES • Ligações Químicas" },
+      { id: "q_qui_2", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicId: "qui_u2", topicName: "Estequiometria e Soluções", unitName: "Unidade 2", question: "Uma solução aquosa a 25 °C que apresenta pH = 3 é classificada como:", options: ["Ácida", "Básica (Alcalina)", "Neutra", "Anfotérica"], correctIndex: 0, explanation: "A 25 °C, pH < 7 indica caráter ácido, pH = 7 é neutro e pH > 7 é básico.", difficulty: "Fácil", referenceSource: "AVA IFES • Soluções e pH" },
+    ],
+    memoryPairs: [
+      { id: "mem_qui_1", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estrutura Atômica, Tabela Periódica e Ligações", termA: "Ligação Iônica", termB: "Transferência definitiva de elétrons entre metal e ametal", hint: "Íons", referenceSource: "AVA IFES" },
+      { id: "mem_qui_2", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estrutura Atômica, Tabela Periódica e Ligações", termA: "Ligação Covalente", termB: "Compartilhamento de pares de elétrons entre ametais", hint: "Moléculas", referenceSource: "AVA IFES" },
+      { id: "mem_qui_3", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estequiometria e Soluções", termA: "1 Mol", termB: "Quantidade de matéria contendo 6,02 × 10²³ entidades", hint: "Avogadro", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_qui_1", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estrutura Atômica, Tabela Periódica e Ligações", word: "COVALENTE", displayWord: "Covalente", hint: "Ligação formada pelo compartilhamento de pares eletrônicos", explanation: "Comum em moléculas como H₂O, CO₂ e compostos orgânicos.", referenceSource: "AVA IFES" },
+      { id: "w_qui_2", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estequiometria e Soluções", word: "SOLUTO", displayWord: "Soluto", hint: "Substância que se encontra dissolvida dentro de um solvente", explanation: "Em água salgada, o cloreto de sódio atua como soluto.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_qui_1", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estequiometria e Soluções", equation: "Dissolvendo 40 g de NaOH (massa molar = 40 g/mol) em água até completar 500 mL (0,5 L), qual a molaridade (mol/L)?", options: [1, 2, 4, 8], correctAnswer: 2, type: "Equação", explanation: "n = 40/40 = 1 mol. M = n / V = 1 / 0,5 = 2 mol/L.", referenceSource: "AVA IFES • Concentração" },
+    ],
+    logicChallenges: [
+      { id: "l_qui_1", courseId: "ifes-em-qui", courseName: "Química Geral e Experimental", topicName: "Estequiometria e Soluções", title: "Reagente Limitante", instruction: "Analise a reação 2 H₂ + O₂ -> 2 H₂O:", question: "Misturando 4 mols de H₂ com 1 mol de O₂, qual é o reagente limitante e quantos mols de água se formam?", options: ["O₂ é limitante; formam-se 2 mols de H₂O", "H₂ é limitante; formam-se 4 mols de H₂O", "Não há limitante; formam-se 5 mols", "Formam-se 8 mols de H₂O"], correctAnswer: "O₂ é limitante; formam-se 2 mols de H₂O", explanation: "Cada 1 mol de O₂ reage com 2 mols de H₂ produzindo 2 mols de H₂O; sobrarão 2 mols de H₂ em excesso.", referenceSource: "AVA IFES • Estequiometria" },
+    ],
+  },
+
+  // 16. BIOLOGIA E CIÊNCIAS DA NATUREZA
+  "Biologia e Ciências da Natureza": {
+    topics: [
+      { id: "bio_u1", name: "Citologia e Metabolismo Energético", unitName: "Unidade 1 - A Célula", description: "Organelas celulares, respiração celular e fotossíntese.", keyConcepts: ["Mitocôndria", "Cloroplasto", "ATP", "Membrana Plasmática"], referenceSummary: "Ementa oficial IFES - Biologia Celular.", difficulty: "Fácil" },
+      { id: "bio_u2", name: "Genética, Ecologia e Evolução", unitName: "Unidade 2 - Hereditariedade e Ecossistemas", description: "Leis de Mendel, cadeias tróficas e seleção natural.", keyConcepts: ["DNA/RNA", "Alelos", "Cadeia Alimentar", "Seleção Natural"], referenceSummary: "Ementa oficial IFES - Ecologia e Genética.", difficulty: "Médio" },
+    ],
+    questions: [
+      { id: "q_bio_1", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicId: "bio_u1", topicName: "Citologia e Metabolismo Energético", unitName: "Unidade 1", question: "Qual organela citoplasmática é responsável pela respiração celular aeróbica e pela principal produção de ATP nos eucariontes?", options: ["Mitocôndria", "Lisossomo", "Complexo de Golgi", "Centríolo"], correctIndex: 0, explanation: "As mitocôndrias realizam o ciclo de Krebs e a fosforilação oxidativa gerando ATP.", difficulty: "Fácil", referenceSource: "AVA IFES • Citologia" },
+      { id: "q_bio_2", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicId: "bio_u2", topicName: "Genética, Ecologia e Evolução", unitName: "Unidade 2", question: "Em uma cadeia alimentar equilibrada, qual grupo de organismos sintetiza matéria orgânica a partir de energia luminosa ou química?", options: ["Produtores (autótrofos)", "Consumidores terciários", "Decompositores heterótrofos", "Parasitas obrigatórios"], correctIndex: 0, explanation: "Produtores como plantas e algas convertem energia luminosa em biomassa na base da teia trófica.", difficulty: "Fácil", referenceSource: "AVA IFES • Ecologia" },
+    ],
+    memoryPairs: [
+      { id: "mem_bio_1", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Citologia e Metabolismo Energético", termA: "Mitocôndria", termB: "Organela geradora de ATP na respiração celular aeróbica", hint: "Energia Celular", referenceSource: "AVA IFES" },
+      { id: "mem_bio_2", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Citologia e Metabolismo Energético", termA: "Ribossomo", termB: "Estrutura responsável pela síntese de proteínas via RNAm", hint: "Tradução", referenceSource: "AVA IFES" },
+      { id: "mem_bio_3", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Genética, Ecologia e Evolução", termA: "Homeostase", termB: "Equilíbrio dinâmico do meio interno nos organismos vivos", hint: "Fisiologia", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_bio_1", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Citologia e Metabolismo Energético", word: "MITOSE", displayWord: "Mitose", hint: "Divisão celular equacional que gera duas células idênticas", explanation: "Fundamental para crescimento e regeneração de tecidos somáticos.", referenceSource: "AVA IFES" },
+      { id: "w_bio_2", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Genética, Ecologia e Evolução", word: "GENOMA", displayWord: "Genoma", hint: "Conjunto completo do material genético hereditário de um ser vivo", explanation: "Armazenado em sequências de nucleotídeos no DNA.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_bio_1", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Genética, Ecologia e Evolução", equation: "No cruzamento entre dois indivíduos heterozigotos (Aa × Aa) para dominância completa, qual a porcentagem esperada de descendentes recessivos (aa)?", options: [25, 50, 75, 100], correctAnswer: 25, type: "Porcentagem", explanation: "Cruzamento Aa × Aa resulta em AA (25%), Aa (50%) e aa (25%).", referenceSource: "AVA IFES • 1ª Lei de Mendel" },
+    ],
+    logicChallenges: [
+      { id: "l_bio_1", courseId: "ifes-em-bio", courseName: "Biologia e Ciências da Natureza", topicName: "Genética, Ecologia e Evolução", title: "Impacto em Teia Trófica", instruction: "Avalie a dinâmica ecológica de um manguezal capixaba:", question: "Se um poluente eliminar drasticamente os predadores secundários que controlam um herbívoro, o que tende a ocorrer no curto prazo?", options: ["Explosão populacional do herbívoro seguida de escassez dos produtores", "Aumento imediato da vegetação nativa", "Extinção instantânea do sol e da água", "Estabilização automática sem oscilações"], correctAnswer: "Explosão populacional do herbívoro seguida de escassez dos produtores", explanation: "Sem controle predatório, os herbívoros crescem rapidamente e consomem excessivamente os produtores.", referenceSource: "AVA IFES • Ecologia" },
+    ],
+  },
+
+  // 17. INTRODUÇÃO À ECONOMIA E MERCADOS
+  "Introdução à Economia e Mercados": {
+    topics: [
+      { id: "eco_u1", name: "Microeconomia: Oferta, Demanda e Elasticidade", unitName: "Unidade 1 - Fundamentos de Mercado", description: "Equilíbrio de preços, bens substitutos e elasticidade-preço.", keyConcepts: ["Lei da Oferta", "Lei da Demanda", "Escassez", "Custo de Oportunidade"], referenceSummary: "Ementa oficial IFES - Economia.", difficulty: "Fácil" },
+      { id: "eco_u2", name: "Macroeconomia: PIB, Inflação e Selic", unitName: "Unidade 2 - Agregados Econômicos", description: "Política monetária, política fiscal, IPCA e câmbio.", keyConcepts: ["PIB", "Taxa Selic", "IPCA", "Política Fiscal"], referenceSummary: "Ementa oficial IFES - Macroeconomia.", difficulty: "Médio" },
+    ],
+    questions: [
+      { id: "q_eco_1", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicId: "eco_u1", topicName: "Microeconomia: Oferta, Demanda e Elasticidade", unitName: "Unidade 1", question: "Em economia, o conceito de 'Custo de Oportunidade' define-se corretamente como:", options: ["O valor da melhor alternativa sacrificada ao escolher determinada alocação de recurso", "A soma das taxas bancárias de abertura de conta", "O prejuízo contábil de mercadorias vencidas", "O imposto cobrado sobre exportações"], correctIndex: 0, explanation: "Diante da escassez, toda escolha implica renunciar à melhor opção alternativa disponível.", difficulty: "Fácil", referenceSource: "AVA IFES • Microeconomia" },
+      { id: "q_eco_2", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicId: "eco_u2", topicName: "Macroeconomia: PIB, Inflação e Selic", unitName: "Unidade 2", question: "Quando o Banco Central eleva a taxa básica de juros (Selic) para conter a inflação, o objetivo imediato dessa política monetária contracionista é:", options: ["Desestimular o consumo a crédito e reduzir a pressão sobre os preços", "Injetar moeda sem lastro para acelerar o consumo", "Zerar o pagamento de impostos federais", "Aumentar o salário mínimo por decreto"], correctIndex: 0, explanation: "Juros mais altos encarecem o crédito e tornam a poupança mais atrativa, esfriando a demanda agregada.", difficulty: "Médio", referenceSource: "AVA IFES • Política Monetária" },
+    ],
+    memoryPairs: [
+      { id: "mem_eco_1", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Microeconomia: Oferta, Demanda e Elasticidade", termA: "Escassez", termB: "Recursos limitados diante de necessidades humanas ilimitadas", hint: "Problema Econômico", referenceSource: "AVA IFES" },
+      { id: "mem_eco_2", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Macroeconomia: PIB, Inflação e Selic", termA: "PIB", termB: "Valor monetário de todos os bens e serviços finais produzidos no país", hint: "Macroeconomia", referenceSource: "AVA IFES" },
+      { id: "mem_eco_3", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Macroeconomia: PIB, Inflação e Selic", termA: "IPCA", termB: "Índice oficial que mede a variação da inflação ao consumidor no Brasil", hint: "Inflação", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_eco_1", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Macroeconomia: PIB, Inflação e Selic", word: "INFLACAO", displayWord: "Inflação", hint: "Aumento contínuo e generalizado do nível de preços na economia", explanation: "Reduz o poder de compra da moeda ao longo do tempo.", referenceSource: "AVA IFES" },
+      { id: "w_eco_2", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Microeconomia: Oferta, Demanda e Elasticidade", word: "DEMANDA", displayWord: "Demanda", hint: "Quantidade de um bem que os consumidores desejam e podem adquirir", explanation: "Varia inversamente ao preço na maioria dos bens normais.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_eco_1", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Microeconomia: Oferta, Demanda e Elasticidade", equation: "Dada a função demanda Qd = 100 - 2P e oferta Qo = 20 + 2P, qual é o preço de equilíbrio P?", options: [15, 20, 25, 30], correctAnswer: 20, type: "Equação", explanation: "100 - 2P = 20 + 2P => 80 = 4P => P = 20.", referenceSource: "AVA IFES • Equilíbrio de Mercado" },
+    ],
+    logicChallenges: [
+      { id: "l_eco_1", courseId: "ifes-econ101", courseName: "Introdução à Economia e Mercados", topicName: "Microeconomia: Oferta, Demanda e Elasticidade", title: "Deslocamento da Curva de Oferta", instruction: "Analise o mercado agrícola:", question: "Uma geada severa destrói 40% da safra de café, mantendo-se a demanda constante. O que ocorre com o preço e a quantidade de equilíbrio?", options: ["A oferta cai: o preço de equilíbrio sobe e a quantidade negociada diminui", "A oferta aumenta e os preços despencam", "Nem preço nem quantidade se alteram", "A demanda duplica automaticamente"], correctAnswer: "A oferta cai: o preço de equilíbrio sobe e a quantidade negociada diminui", explanation: "Choque negativo de oferta desloca a curva para a esquerda, elevando o preço de equilíbrio.", referenceSource: "AVA IFES • Oferta e Demanda" },
+    ],
+  },
+
+  // 18. CIRCUITOS ELÉTRICOS E MEDIDAS
+  "Circuitos Elétricos e Medidas": {
+    topics: [
+      { id: "elet_u1", name: "Leis de Ohm e Kirchhoff (LKT e LKC)", unitName: "Unidade 1 - Análise de Circuitos CC", description: "Malhas, nós, divisores de tensão e corrente.", keyConcepts: ["LKT", "LKC", "Divisor de Tensão", "Resistência Equivalente"], referenceSummary: "Ementa oficial IFES - Circuitos Elétricos.", difficulty: "Médio" },
+    ],
+    questions: [
+      { id: "q_elet_1", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicId: "elet_u1", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", unitName: "Unidade 1", question: "Segundo a Lei das Correntes de Kirchhoff (LKC), em qualquer nó de um circuito elétrico:", options: ["A soma das correntes que entram no nó é igual à soma das correntes que saem", "A soma das tensões é sempre infinita", "A corrente é nula em todos os ramos", "A potência dissipada é sempre zero"], correctIndex: 0, explanation: "Baseada na conservação da carga elétrica: não há acúmulo de cargas em um nó.", difficulty: "Fácil", referenceSource: "AVA IFES • Leis de Kirchhoff" },
+    ],
+    memoryPairs: [
+      { id: "mem_elet_1", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", termA: "LKC", termB: "Soma das correntes que entram no nó igual às que saem", hint: "Kirchhoff Nós", referenceSource: "AVA IFES" },
+      { id: "mem_elet_2", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", termA: "LKT", termB: "Soma algébrica das tensões em uma malha fechada é zero", hint: "Kirchhoff Malhas", referenceSource: "AVA IFES" },
+      { id: "mem_elet_3", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", termA: "Multímetro", termB: "Instrumento para medir tensão, corrente e resistência elétrica", hint: "Medidas Elétricas", referenceSource: "AVA IFES" },
+    ],
+    wordTerms: [
+      { id: "w_elet_1", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", word: "CORRENTE", displayWord: "Corrente", hint: "Fluxo ordenado de cargas elétricas medido em Ampères", explanation: "Medida com o amperímetro conectado em série com o circuito.", referenceSource: "AVA IFES" },
+      { id: "w_elet_2", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", word: "TENSAO", displayWord: "Tensão", hint: "Diferença de potencial elétrico medida em Volts", explanation: "Medida com o voltímetro conectado em paralelo.", referenceSource: "AVA IFES" },
+    ],
+    mathProblems: [
+      { id: "m_elet_1", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", equation: "Dois resistores de 12 Ω estão ligados em paralelo. Qual é a resistência equivalente (Req) em Ohms?", options: [4, 6, 12, 24], correctAnswer: 6, type: "Física", explanation: "Para dois resistores iguais em paralelo: Req = R / 2 = 12 / 2 = 6 Ω.", referenceSource: "AVA IFES • Associação de Resistores" },
+    ],
+    logicChallenges: [
+      { id: "l_elet_1", courseId: "ifes-elet-circ", courseName: "Circuitos Elétricos e Medidas", topicName: "Leis de Ohm e Kirchhoff (LKT e LKC)", title: "Instrumentação Segura", instruction: "Escolha a ligação correta do instrumento de medida:", question: "Para medir a corrente contínua de um motor sem danificar o fusível do multímetro, o amperímetro deve ser ligado:", options: ["Em série com a carga do circuito", "Em paralelo direto nos bornes da fonte", "Desconectado de ambos os polos", "Em curto-circuito com o terra"], correctAnswer: "Em série com a carga do circuito", explanation: "O amperímetro tem resistência interna baixíssima e deve ficar em série para que a corrente passe por ele.", referenceSource: "AVA IFES • Medidas Elétricas" },
+    ],
+  },
 };
+
+export type CurricularDatabaseEntry = typeof OFFICIAL_IFES_CURRICULAR_DATABASE[string];
 
 /**
  * Retorna as disciplinas cadastradas no perfil do estudante, complementando com as
@@ -1037,54 +1352,99 @@ export function getStudentCoursesWithContent(): IfesCourse[] {
 
 /**
  * Localiza a ementa de tópicos correspondente à matéria informada,
- * com busca exata e tolerância a variações semânticas.
+ * com busca estrita e sem contaminação cruzada entre disciplinas distintas.
  */
-export function findCurricularDatabaseEntry(subjectName: string) {
+export function findCurricularDatabaseEntry(subjectName: string): CurricularDatabaseEntry | null {
+  if (!subjectName || !subjectName.trim()) return null;
   if (OFFICIAL_IFES_CURRICULAR_DATABASE[subjectName]) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE[subjectName];
   }
 
-  const s = subjectName.toLowerCase();
+  const normalize = (v: string) =>
+    v
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+
+  const s = normalize(subjectName);
   for (const [key, data] of Object.entries(OFFICIAL_IFES_CURRICULAR_DATABASE)) {
-    const k = key.toLowerCase();
-    if (s.includes(k) || k.includes(s)) {
+    const k = normalize(key);
+    if (s === k || (s.length >= 6 && (s.includes(k) || k.includes(s)))) {
       return data;
     }
   }
 
-  // Fallbacks baseados em palavras-chave da matriz
-  if (s.includes("pesso") || s.includes("comportamento") || s.includes("rh") || s.includes("recursos humanos")) {
+  // Correspondência por área disciplinar específica (sem fallback cego para Administração!)
+  if (s.includes("teoria geral da administra") || s.includes("tga")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Teoria Geral da Administração II"];
+  }
+  if (s.includes("pesso") || s.includes("comportamento organizacional") || s.includes("recursos humanos")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Gestão de Pessoas & Comportamento Organizacional"];
   }
-  if (s.includes("market") || s.includes("comunicação") || s.includes("comunicacao") || s.includes("vendas") || s.includes("branding")) {
+  if (s.includes("market") || s.includes("comunicacao empresarial") || s.includes("vendas") || s.includes("branding")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Marketing & Comunicação Empresarial"];
   }
-  if (s.includes("contab") || s.includes("tribut") || s.includes("fiscal") || s.includes("balanço") || s.includes("balanco")) {
+  if (s.includes("contab") || s.includes("tribut") || s.includes("patrimonial")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Contabilidade Geral e Tributária"];
   }
-  if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+  if (s.includes("finan") || s.includes("orcament") || s.includes("custo")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Gestão Financeira e Orçamentária"];
   }
-  if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao") || s.includes("suprimento")) {
+  if (s.includes("logist") || s.includes("producao") || s.includes("suprimento")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Gestão da Produção, Logística e Serviços"];
   }
-  if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("software") || s.includes("sistema")) {
+  if (s.includes("programacao web") || s.includes("front-end") || s.includes("back-end")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Programação Web (Front-End & Back-End)"];
+  }
+  if (s.includes("algoritmo") || s.includes("estrutura de dados")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Algoritmos e Estrutura de Dados II"];
+  }
+  if (s.includes("banco de dados") || s.includes("modelagem relacional") || s.includes("sql")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Banco de Dados I e Modelagem Relacional"];
+  }
+  if (s.includes("rede") || s.includes("protocolo") || s.includes("tcp")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Redes de Computadores e Protocolos de Internet"];
+  }
+  if (s.includes("informat") || s.includes("computa") || s.includes("software")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Informática Aplicada à Gestão"];
   }
-  if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação")) {
+  if (s.includes("portugues") || s.includes("lingua") || s.includes("literatura") || s.includes("redacao")) {
     return OFFICIAL_IFES_CURRICULAR_DATABASE["Língua Portuguesa e Literatura Aplicada II"];
   }
+  if (s.includes("matemat") || s.includes("calculo") || s.includes("algebra")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Matemática e Suas Tecnologias"];
+  }
+  if (s.includes("fisica") || s.includes("mecanica") || s.includes("termodinamica")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Física Geral e Experimental"];
+  }
+  if (s.includes("quimica") || s.includes("estequiometria")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Química Geral e Experimental"];
+  }
+  if (s.includes("biologia") || s.includes("citologia") || s.includes("ecologia")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Biologia e Ciências da Natureza"];
+  }
+  if (s.includes("econom") || s.includes("mercado") || s.includes("macroeconomia")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Introdução à Economia e Mercados"];
+  }
+  if (s.includes("circuito") || s.includes("eletro") || s.includes("eletronica") || s.includes("maquinas eletricas")) {
+    return OFFICIAL_IFES_CURRICULAR_DATABASE["Circuitos Elétricos e Medidas"];
+  }
 
-  // Se for qualquer matéria de administração ou negócios geral
-  return OFFICIAL_IFES_CURRICULAR_DATABASE["Teoria Geral da Administração II"];
+  return null;
 }
 
 /**
- * Retorna a lista de tópicos/unidades disponíveis para a matéria.
+ * Retorna a lista de tópicos/unidades disponíveis para a matéria,
+ * priorizando o pacote interpretado dos conteúdos reais do estudante.
  */
 export function getTopicsForCourse(subjectName: string): AcademicTopicDefinition[] {
+  const interpreted = getInterpretedSubjectPack(subjectName);
+  if (interpreted && !interpreted.insufficientContent && interpreted.topics.length > 0) {
+    return interpreted.topics;
+  }
   const entry = findCurricularDatabaseEntry(subjectName);
-  return entry.topics;
+  return entry ? entry.topics : [];
 }
 
 /**
@@ -1109,7 +1469,7 @@ export function markAcademicItemAsPresented(
   userId: string,
   courseId: string,
   topicName: string,
-  itemType: "quiz" | "memory" | "word" | "math" | "logic",
+  itemType: AcademicItemType,
   snippet: string
 ): void {
   if (!userId || typeof window === "undefined") return;
@@ -1126,7 +1486,6 @@ export function markAcademicItemAsPresented(
 
   try {
     const history = loadAcademicItemHistory(userId);
-    // Limita aos 300 itens mais recentes para controle de memória
     const updated = [record, ...history.slice(0, 299)];
     localStorage.setItem(`${STORAGE_ACADEMIC_HISTORY_KEY}_${userId}`, JSON.stringify(updated));
   } catch {}
@@ -1134,7 +1493,7 @@ export function markAcademicItemAsPresented(
 
 /**
  * Obtém perguntas garantidamente coerentes com a matéria e o tópico selecionados,
- * filtrando itens já respondidos recentemente.
+ * priorizando conteúdos interpretados do AVA/materiais do aluno.
  */
 export function getCoherentQuizQuestions(
   subjectName: string,
@@ -1142,21 +1501,37 @@ export function getCoherentQuizQuestions(
   count: number = 5,
   userId: string = "local_user"
 ): { questions: AcademicQuestionItem[]; allExhausted: boolean; referenceSource: string } {
+  const interpreted = getInterpretedSubjectPack(subjectName);
   const entry = findCurricularDatabaseEntry(subjectName);
-  let available = [...entry.questions];
+  let available: AcademicQuestionItem[] = [];
 
-  // Se houver tópico específico, filtra estritamente por ele
+  if (interpreted && interpreted.quizQuestions.length > 0) {
+    available = [...interpreted.quizQuestions];
+  } else if (entry) {
+    available = [...entry.questions];
+  }
+
+  if (available.length === 0) {
+    return {
+      questions: [],
+      allExhausted: false,
+      referenceSource: "",
+    };
+  }
+
   if (topicName && topicName.trim()) {
+    const topicLower = topicName.toLowerCase();
     const topicFiltered = available.filter(
-      (q) => q.topicName.toLowerCase().includes(topicName.toLowerCase()) ||
-             topicName.toLowerCase().includes(q.topicName.toLowerCase())
+      (q) =>
+        q.topicName.toLowerCase().includes(topicLower) ||
+        topicLower.includes(q.topicName.toLowerCase()) ||
+        (q.unitName && q.unitName.toLowerCase().includes(topicLower))
     );
     if (topicFiltered.length > 0) {
       available = topicFiltered;
     }
   }
 
-  // Filtragem anti-repetição pelo histórico
   const history = loadAcademicItemHistory(userId).filter((h) => h.itemType === "quiz");
   const unasked = available.filter(
     (q) => !history.some((h) => isSemanticallySimilar(q.question, h.normalizedSnippet))
@@ -1165,7 +1540,6 @@ export function getCoherentQuizQuestions(
   let finalPool = unasked;
   let allExhausted = false;
 
-  // Se todos foram esgotados, recicla a matéria sem misturar com outras
   if (finalPool.length === 0) {
     allExhausted = true;
     finalPool = available;
@@ -1189,11 +1563,22 @@ export function getCoherentMemoryPairs(
   count: number = 6,
   userId: string = "local_user"
 ): AcademicMemoryPairItem[] {
+  const interpreted = getInterpretedSubjectPack(subjectName);
   const entry = findCurricularDatabaseEntry(subjectName);
-  let pairs = [...entry.memoryPairs];
+  let pairs: AcademicMemoryPairItem[] =
+    interpreted && interpreted.memoryPairs.length > 0
+      ? [...interpreted.memoryPairs]
+      : entry
+      ? [...entry.memoryPairs]
+      : [];
+
+  if (pairs.length === 0) return [];
 
   if (topicName && topicName.trim()) {
-    const filtered = pairs.filter((p) => p.topicName.toLowerCase().includes(topicName.toLowerCase()));
+    const tLow = topicName.toLowerCase();
+    const filtered = pairs.filter(
+      (p) => p.topicName.toLowerCase().includes(tLow) || tLow.includes(p.topicName.toLowerCase())
+    );
     if (filtered.length >= 3) {
       pairs = filtered;
     }
@@ -1211,10 +1596,31 @@ export function getCoherentMemoryPairs(
  */
 export function getCoherentWordTerms(
   subjectName: string,
-  count: number = 4
+  count: number = 4,
+  topicName?: string
 ): AcademicWordTermItem[] {
+  const interpreted = getInterpretedSubjectPack(subjectName);
   const entry = findCurricularDatabaseEntry(subjectName);
-  return [...entry.wordTerms].sort(() => Math.random() - 0.5).slice(0, count);
+  let terms: AcademicWordTermItem[] =
+    interpreted && interpreted.wordTerms.length > 0
+      ? [...interpreted.wordTerms]
+      : entry
+      ? [...entry.wordTerms]
+      : [];
+
+  if (terms.length === 0) return [];
+
+  if (topicName && topicName.trim()) {
+    const tLow = topicName.toLowerCase();
+    const filtered = terms.filter(
+      (t) => t.topicName.toLowerCase().includes(tLow) || tLow.includes(t.topicName.toLowerCase())
+    );
+    if (filtered.length >= 2) {
+      terms = filtered;
+    }
+  }
+
+  return [...terms].sort(() => Math.random() - 0.5).slice(0, count);
 }
 
 /**
@@ -1222,10 +1628,31 @@ export function getCoherentWordTerms(
  */
 export function getCoherentMathProblems(
   subjectName: string,
-  count: number = 5
+  count: number = 5,
+  topicName?: string
 ): AcademicQuantitativeProblem[] {
+  const interpreted = getInterpretedSubjectPack(subjectName);
   const entry = findCurricularDatabaseEntry(subjectName);
-  return [...entry.mathProblems].sort(() => Math.random() - 0.5).slice(0, count);
+  let problems: AcademicQuantitativeProblem[] =
+    interpreted && interpreted.mathProblems.length > 0
+      ? [...interpreted.mathProblems]
+      : entry
+      ? [...entry.mathProblems]
+      : [];
+
+  if (problems.length === 0) return [];
+
+  if (topicName && topicName.trim()) {
+    const tLow = topicName.toLowerCase();
+    const filtered = problems.filter(
+      (p) => p.topicName.toLowerCase().includes(tLow) || tLow.includes(p.topicName.toLowerCase())
+    );
+    if (filtered.length >= 2) {
+      problems = filtered;
+    }
+  }
+
+  return [...problems].sort(() => Math.random() - 0.5).slice(0, count);
 }
 
 /**
@@ -1233,8 +1660,29 @@ export function getCoherentMathProblems(
  */
 export function getCoherentLogicChallenges(
   subjectName: string,
-  count: number = 4
+  count: number = 4,
+  topicName?: string
 ): AcademicLogicChallengeItem[] {
+  const interpreted = getInterpretedSubjectPack(subjectName);
   const entry = findCurricularDatabaseEntry(subjectName);
-  return [...entry.logicChallenges].sort(() => Math.random() - 0.5).slice(0, count);
+  let challenges: AcademicLogicChallengeItem[] =
+    interpreted && interpreted.logicChallenges.length > 0
+      ? [...interpreted.logicChallenges]
+      : entry
+      ? [...entry.logicChallenges]
+      : [];
+
+  if (challenges.length === 0) return [];
+
+  if (topicName && topicName.trim()) {
+    const tLow = topicName.toLowerCase();
+    const filtered = challenges.filter(
+      (c) => c.topicName.toLowerCase().includes(tLow) || tLow.includes(c.topicName.toLowerCase())
+    );
+    if (filtered.length >= 1) {
+      challenges = filtered;
+    }
+  }
+
+  return [...challenges].sort(() => Math.random() - 0.5).slice(0, count);
 }

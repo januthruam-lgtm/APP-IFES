@@ -22,6 +22,7 @@ import confetti from "canvas-confetti";
 import { NativeAppButton } from "./NativeAppButton";
 import { saveUserMoodleCreds } from "../lib/firebase";
 import { IFES_CAMPUSES_LIST } from "../data/ifesCampuses";
+import { ProfilePhotoPicker } from "./ui/ProfilePhotoPicker";
 
 interface ProfileSettingsModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
 }) => {
   const [name, setName] = useState(user.name || "Ruam Sérgio de Sousa Januth");
   const [email, setEmail] = useState(user.email || "ruamsergioj@gmail.com");
+  const [avatar, setAvatar] = useState<string | undefined>(user.avatar);
 
   // Separate credentials state
   const [moodleUsername, setMoodleUsername] = useState(
@@ -68,6 +70,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     if (isOpen) {
       setName(user.name || "Ruam Sérgio de Sousa Januth");
       setEmail(user.email || "ruamsergioj@gmail.com");
+      setAvatar(user.avatar);
       setMoodleUsername(user.ifesAccount?.username || user.ifesAccount?.matricula || "20241IFES0482");
       setCampusUrl(user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br");
       setCampusName(user.ifesAccount?.campusName || "IFES - Cefor (AVA3)");
@@ -146,6 +149,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
     onSaveUser({
       name: name.trim(),
       email: email.trim(),
+      avatar: avatar || "",
       ifesAccount: updatedIfesAccount,
     });
 
@@ -194,6 +198,17 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
 
           {/* Form Fields */}
           <form onSubmit={handleSubmit} className="space-y-4 pt-4 relative z-10 overflow-y-auto flex-1 pr-1">
+            {/* Profile Photo Upload */}
+            <ProfilePhotoPicker
+              user={user}
+              currentAvatar={avatar}
+              onChangeAvatar={(newAvatar) => {
+                setAvatar(newAvatar);
+                onSaveUser({ avatar: newAvatar || "" });
+              }}
+              compact
+            />
+
             {/* Student Full Name & Email */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">

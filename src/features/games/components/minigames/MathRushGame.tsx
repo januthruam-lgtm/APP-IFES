@@ -6,10 +6,10 @@ import {
   Volume2,
   VolumeX,
   Award,
-  CheckCircle2,
-  XCircle,
   TrendingUp,
   ShieldCheck,
+  AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
@@ -40,6 +40,11 @@ interface MathProblem {
   referenceSource?: string;
 }
 
+function isQuantitativeSubject(subjectName: string): boolean {
+  const n = (subjectName || "").toLowerCase();
+  return /matem|finan|contab|econom|fisic|físic|quimic|químic|estat|calcul|cálcul|algorit|circuit|eletr|logis|logís|prod/.test(n);
+}
+
 export const MathRushGame: React.FC<MathRushGameProps> = ({
   userId,
   sessionToken,
@@ -51,79 +56,77 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
   const enrolledCourses = getEnrolledAcademicCourses();
   const [selectedCourse, setSelectedCourse] = useState<string>(
     initialCourse ||
-    enrolledCourses.find((c) => c.name.toLowerCase().includes("finan") || c.name.toLowerCase().includes("matem"))?.name ||
-    enrolledCourses[0]?.name ||
-    "Gestão Financeira e Orçamentária"
+      enrolledCourses.find((c) => isQuantitativeSubject(c.name))?.name ||
+      enrolledCourses[0]?.name ||
+      "Gestão Financeira e Orçamentária"
   );
   const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic || "");
-  const [academicProblems, setAcademicProblems] = useState<any[]>([]);
+  const [academicProblems, setAcademicProblems] = useState<MathProblem[]>([]);
+  const [isLoadingProblems, setIsLoadingProblems] = useState<boolean>(false);
+  const [insufficientNotice, setInsufficientNotice] = useState<string | null>(null);
 
   const [gameState, setGameState] = useState<"LOBBY" | "PLAYING" | "SUMMARY">("LOBBY");
   const [currentProblem, setCurrentProblem] = useState<MathProblem | null>(null);
+  const [problemIdx, setProblemIdx] = useState<number>(0);
   const [score, setScore] = useState<number>(0);
   const [combo, setCombo] = useState<number>(0);
   const [highestCombo, setHighestCombo] = useState<number>(0);
   const [correctCount, setCorrectCount] = useState<number>(0);
   const [totalProblems, setTotalProblems] = useState<number>(0);
-  const [timeLeft, setTimeLeft] = useState<number>(30); // 30s base
+  const [timeLeft, setTimeLeft] = useState<number>(35);
   const [timeNotification, setTimeNotification] = useState<string | null>(null);
-  const [lastExplanation, setLastExplanation] = useState<string | null>(null);
+  const [lastExplanation, setLastExplanation] = useState<{ text: string; isCorrect: boolean } | null>(null);
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(gameAudio.getMuted());
 
   const timerRef = useRef<any>(null);
+  const notifTimerRef = useRef<any>(null);
+  const handleTimeOutRef = useRef<() => void>(() => {});
+  const handleSelectAnswerRef = useRef<(ans: number) => void>(() => {});
 
-  // Gerador dinâmico de problemas matemáticos
-  const generateProblem = (difficultyLevel: number): MathProblem => {
-    const types: MathProblem["type"][] = ["Aritmética", "Equação", "Porcentagem", "Função", "Financeira"];
-    const chosenType = types[Math.floor(Math.random() * Math.min(types.length, 2 + Math.floor(difficultyLevel / 3)))];
+  const generateQuantitativeDrill = (difficultyLevel: number): MathProblem => {
+    const types = ["Aritmética", "Equação", "Porcentagem", "Função", "Financeira"];
+    const chosenType = types[Math.floor(Math.random() * Math.min(types.length, 2 + Math.floor(difficultyLevel / 2)))];
 
     let equation = "";
     let correctAnswer = 0;
+    let explanation = "";
 
     if (chosenType === "Aritmética") {
-      const a = Math.floor(Math.random() * 20) + 5;
-      const b = Math.floor(Math.random() * 15) + 3;
-      const op = Math.random() > 0.5 ? "+" : Math.random() > 0.3 ? "-" : "×";
-      if (op === "+") {
-        equation = `${a} + ${b} = ?`;
-        correctAnswer = a + b;
-      } else if (op === "-") {
-        equation = `${a + b} - ${b} = ?`;
-        correctAnswer = a;
-      } else {
-        const x = Math.floor(Math.random() * 9) + 2;
-        const y = Math.floor(Math.random() * 9) + 2;
-        equation = `${x} × ${y} = ?`;
-        correctAnswer = x * y;
-      }
+      const x = Math.floor(Math.random() * 12) + 3;
+      const y = Math.floor(Math.random() * 9) + 2;
+      equation = `${x} × ${y} = ?`;
+      correctAnswer = x * y;
+      explanation = `${x} multiplicado por ${y} equivale a ${correctAnswer}.`;
     } else if (chosenType === "Equação") {
       const x = Math.floor(Math.random() * 10) + 1;
       const a = Math.floor(Math.random() * 5) + 2;
-      const b = Math.floor(Math.random() * 15) + 2;
+      const b = Math.floor(Math.random() * 12) + 2;
       const result = a * x + b;
       equation = `${a}x + ${b} = ${result}. Quanto vale x?`;
       correctAnswer = x;
+      explanation = `${a}x = ${result} - ${b} = ${a * x} => x = ${x}.`;
     } else if (chosenType === "Porcentagem") {
-      const base = (Math.floor(Math.random() * 8) + 1) * 50; // 50, 100, 150...
+      const base = (Math.floor(Math.random() * 8) + 1) * 50;
       const percent = [10, 20, 25, 50][Math.floor(Math.random() * 4)];
       equation = `Quanto é ${percent}% de ${base}?`;
       correctAnswer = (percent / 100) * base;
+      explanation = `${percent}/100 × ${base} = ${correctAnswer}.`;
     } else if (chosenType === "Função") {
       const a = Math.floor(Math.random() * 4) + 2;
       const b = Math.floor(Math.random() * 6) + 1;
       const x = Math.floor(Math.random() * 5) + 1;
       equation = `Se f(x) = ${a}x - ${b}, quanto é f(${x})?`;
       correctAnswer = a * x - b;
+      explanation = `f(${x}) = ${a}(${x}) - ${b} = ${correctAnswer}.`;
     } else {
-      // Financeira (Juros Simples)
-      const c = 200;
-      const t = Math.floor(Math.random() * 3) + 1; // 1 a 3 meses
+      const c = 400;
+      const t = Math.floor(Math.random() * 3) + 1;
       const juros = c * 0.05 * t;
       equation = `Capital de R$ ${c} a 5% a.m. por ${t} ${t === 1 ? "mês" : "meses"}. Qual o juro simples?`;
       correctAnswer = Math.round(juros);
+      explanation = `J = C × i × t = ${c} × 0,05 × ${t} = R$ ${correctAnswer}.`;
     }
 
-    // Gera 3 opções falsas próximas
     const optionsSet = new Set<number>([correctAnswer]);
     while (optionsSet.size < 4) {
       const delta = (Math.floor(Math.random() * 6) + 1) * (Math.random() > 0.5 ? 1 : -1);
@@ -131,54 +134,84 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
       if (fake >= 0) optionsSet.add(fake);
     }
 
-    const options = Array.from(optionsSet).sort(() => Math.random() - 0.5);
-
-    return { equation, options, correctAnswer, type: chosenType };
+    return {
+      equation,
+      options: Array.from(optionsSet).sort(() => Math.random() - 0.5),
+      correctAnswer,
+      type: chosenType,
+      explanation,
+      referenceSource: `Treino Quantitativo • ${selectedCourse}`,
+    };
   };
 
-  const handleStartGame = () => {
+  const handleStartGame = async () => {
     gameAudio.playClick();
-    const probs = getCoherentMathProblems(selectedCourse, 6);
+    setInsufficientNotice(null);
+    setLastExplanation(null);
+    setIsLoadingProblems(true);
+
+    let probs: MathProblem[] = [];
+    try {
+      const fetched = await fetchAcademicMathProblems({
+        userId,
+        subject: selectedCourse,
+        topic: selectedTopic,
+        count: 6,
+      });
+      probs = fetched.map((p) => ({
+        equation: p.equation,
+        options: p.options,
+        correctAnswer: p.correctAnswer,
+        type: p.type,
+        explanation: p.explanation,
+        referenceSource: p.referenceSource,
+      }));
+    } catch {
+      probs = [];
+    }
+
+    if (probs.length === 0) {
+      const coherent = getCoherentMathProblems(selectedCourse, 6, selectedTopic);
+      probs = coherent.map((p) => ({
+        equation: p.equation,
+        options: p.options,
+        correctAnswer: p.correctAnswer,
+        type: p.type,
+        explanation: p.explanation,
+        referenceSource: p.referenceSource,
+      }));
+    }
+
+    setIsLoadingProblems(false);
+
+    if (probs.length === 0 && !isQuantitativeSubject(selectedCourse)) {
+      setInsufficientNotice(
+        `"${selectedCourse}" não possui problemas quantitativos ou exercícios numéricos cadastrados no AVA/materiais enviados. Escolha uma matéria exata/financeira ou envie exercícios com cálculos na aba Estudar.`
+      );
+      return;
+    }
+
+    if (probs.length === 0) {
+      probs = [generateQuantitativeDrill(1), generateQuantitativeDrill(2), generateQuantitativeDrill(3)];
+    }
+
     setAcademicProblems(probs);
+    setProblemIdx(0);
     setScore(0);
     setCombo(0);
     setHighestCombo(0);
     setCorrectCount(0);
     setTotalProblems(0);
-    setTimeLeft(30);
+    setTimeLeft(35);
 
-    const first = probs[0] ? {
-      equation: probs[0].equation,
-      options: probs[0].options,
-      correctAnswer: probs[0].correctAnswer,
-      type: probs[0].type,
-      explanation: probs[0].explanation,
-      referenceSource: probs[0].referenceSource,
-    } : generateProblem(1);
-
+    const first = probs[0];
     setCurrentProblem(first);
     markAcademicItemAsPresented(userId, selectedCourse, selectedTopic, "math", first.equation);
     setGameState("PLAYING");
   };
 
-  useEffect(() => {
-    if (gameState !== "PLAYING") return;
-
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current);
-          handleTimeOut();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timerRef.current);
-  }, [gameState]);
-
   const handleTimeOut = () => {
+    clearInterval(timerRef.current);
     gameAudio.playVictory();
     setGameState("SUMMARY");
 
@@ -188,22 +221,53 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
       score,
       highestStreak: highestCombo,
       accuracyPercent: totalProblems > 0 ? Math.round((correctCount / totalProblems) * 100) : 0,
-      extraNote: `Rush: ${correctCount} acertos, Maior combo: x${(1 + highestCombo * 0.2).toFixed(1)}`,
+      extraNote: `Math Rush (${selectedCourse}): ${correctCount} acertos, Maior combo: x${(1 + highestCombo * 0.2).toFixed(1)}`,
     });
   };
+  handleTimeOutRef.current = handleTimeOut;
+
+  useEffect(() => {
+    if (gameState !== "PLAYING") return;
+
+    timerRef.current = setInterval(() => {
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+
+    return () => clearInterval(timerRef.current);
+  }, [gameState]);
+
+  useEffect(() => {
+    if (gameState === "PLAYING" && timeLeft <= 0) {
+      handleTimeOutRef.current();
+    }
+  }, [gameState, timeLeft]);
+
+  useEffect(() => {
+    return () => {
+      if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+    };
+  }, []);
 
   const triggerTimeBanner = (msg: string) => {
+    if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
     setTimeNotification(msg);
-    setTimeout(() => setTimeNotification(null), 800);
+    notifTimerRef.current = setTimeout(() => setTimeNotification(null), 800);
   };
 
   const handleSelectAnswer = (ans: number) => {
     if (!currentProblem || gameState !== "PLAYING") return;
 
+    const isCorrect = ans === currentProblem.correctAnswer;
     setTotalProblems((prev) => prev + 1);
 
-    if (ans === currentProblem.correctAnswer) {
-      // Acerto
+    if (currentProblem.explanation) {
+      setLastExplanation({
+        text: currentProblem.explanation,
+        isCorrect,
+      });
+    }
+
+    if (isCorrect) {
       const newCombo = combo + 1;
       setCombo(newCombo);
       if (newCombo > highestCombo) setHighestCombo(newCombo);
@@ -213,7 +277,6 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
       setScore((prev) => prev + points);
       setCorrectCount((prev) => prev + 1);
 
-      // Bônus de tempo: +3 segundos
       setTimeLeft((prev) => Math.min(60, prev + 3));
       triggerTimeBanner("+3s!");
 
@@ -223,30 +286,26 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
         gameAudio.playCorrect();
       }
     } else {
-      // Erro
       setCombo(0);
       setTimeLeft((prev) => Math.max(0, prev - 4));
       triggerTimeBanner("-4s");
       gameAudio.playWrong();
     }
 
-    // Próximo problema dinâmico coerente com a matéria
-    const nextIdx = (totalProblems + 1) % (academicProblems.length || 1);
-    const nextProbRaw = academicProblems[nextIdx];
-    const nextProblem: MathProblem = nextProbRaw ? {
-      equation: nextProbRaw.equation,
-      options: nextProbRaw.options,
-      correctAnswer: nextProbRaw.correctAnswer,
-      type: nextProbRaw.type,
-      explanation: nextProbRaw.explanation,
-      referenceSource: nextProbRaw.referenceSource,
-    } : generateProblem(correctCount + 1);
+    const nextIdx = problemIdx + 1;
+    setProblemIdx(nextIdx);
+
+    const nextProblem =
+      academicProblems.length > 0
+        ? academicProblems[nextIdx % academicProblems.length]
+        : generateQuantitativeDrill(correctCount + 1);
 
     setCurrentProblem(nextProblem);
     markAcademicItemAsPresented(userId, selectedCourse, selectedTopic, "math", nextProblem.equation);
   };
 
-  // Suporte a teclado físico no computador (Desktop / PC)
+  handleSelectAnswerRef.current = handleSelectAnswer;
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (["input", "textarea", "select"].includes((e.target as HTMLElement)?.tagName?.toLowerCase() || "")) {
@@ -263,7 +322,7 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
 
         if (chosenIdx !== null && typeof currentProblem.options[chosenIdx] === "number") {
           e.preventDefault();
-          handleSelectAnswer(currentProblem.options[chosenIdx]);
+          handleSelectAnswerRef.current(currentProblem.options[chosenIdx]);
         }
       }
     };
@@ -313,6 +372,7 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
           onSubjectChange={(subj) => {
             setSelectedCourse(subj);
             setSelectedTopic("");
+            setInsufficientNotice(null);
           }}
           selectedTopic={selectedTopic}
           onTopicChange={(top) => setSelectedTopic(top)}
@@ -326,34 +386,38 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
           <div className="max-w-md mx-auto space-y-2">
             <h4 className="text-xl font-black text-[var(--app-text)]">Velocidade & Precisão</h4>
             <p className="text-xs sm:text-sm text-[var(--app-text-muted)]">
-              Você começa com 30 segundos. Cada acerto concede <strong>+3s de bônus</strong> e eleva seu multiplicador de combo. Erros penalizam seu tempo em 4s!
+              Desafios quantitativos extraídos de <strong>{selectedCourse}</strong>. Cada acerto concede{" "}
+              <strong>+3s de bônus</strong> e eleva seu combo; erros penalizam 4s!
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto text-left">
-            <div className="p-3 rounded-2xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
-              <span className="text-[10px] text-amber-500 font-bold uppercase block">Operações</span>
-              <span className="text-xs font-bold text-[var(--app-text)]">Aritmética & Equações</span>
+          {insufficientNotice && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 max-w-md mx-auto flex items-start gap-2.5 text-left">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{insufficientNotice}</span>
             </div>
-            <div className="p-3 rounded-2xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
-              <span className="text-[10px] text-emerald-500 font-bold uppercase block">Finanças</span>
-              <span className="text-xs font-bold text-[var(--app-text)]">Porcentagem & Juros</span>
-            </div>
-          </div>
+          )}
 
           <button
             onClick={handleStartGame}
-            className="w-full max-w-sm mx-auto py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-sm tracking-wide shadow-md transition transform active:scale-95 cursor-pointer block"
+            disabled={isLoadingProblems}
+            className="w-full max-w-sm mx-auto py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-60 text-white font-black text-sm tracking-wide shadow-md transition transform active:scale-95 cursor-pointer flex items-center justify-center gap-2"
           >
-            Começar Math Rush
+            {isLoadingProblems ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span>Preparando cálculos de {selectedCourse}...</span>
+              </>
+            ) : (
+              <span>Começar Math Rush</span>
+            )}
           </button>
         </div>
       )}
 
       {/* PLAYING */}
       {gameState === "PLAYING" && currentProblem && (
-        <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between space-y-6">
-          {/* Top Bar com Timer e Combo */}
+        <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-xs text-[var(--app-text-muted)]">Pontos:</span>
@@ -389,7 +453,6 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
             </div>
           </div>
 
-          {/* Problema Atual */}
           <div className="p-6 rounded-3xl bg-[var(--app-card-secondary)]/50 border border-[var(--app-border)] text-center space-y-3">
             <div className="flex items-center justify-center gap-2 flex-wrap">
               <span className="px-3 py-1 rounded-full bg-[var(--app-card)] border border-[var(--app-border)] text-[10px] uppercase font-bold text-[var(--app-text-muted)] tracking-wider inline-block">
@@ -402,12 +465,26 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
                 </span>
               )}
             </div>
-            <h4 className="text-xl sm:text-2xl font-black font-mono text-[var(--app-text)] tracking-tight">
+            <h4 className="text-lg sm:text-xl font-black font-mono text-[var(--app-text)] tracking-tight leading-relaxed">
               {currentProblem.equation}
             </h4>
           </div>
 
-          {/* 4 Alternativas de Resposta */}
+          {lastExplanation && (
+            <div
+              className={`p-3 rounded-2xl border text-xs flex items-start gap-2 ${
+                lastExplanation.isCorrect
+                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                  : "bg-red-500/10 border-red-500/25 text-red-700 dark:text-red-300"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                <strong>Questão anterior:</strong> {lastExplanation.text}
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             {currentProblem.options.map((opt, idx) => (
               <button
@@ -449,7 +526,7 @@ export const MathRushGame: React.FC<MathRushGameProps> = ({
             <div className="p-3.5 rounded-2xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
               <span className="text-[10px] text-[var(--app-text-muted)] uppercase tracking-wider block">Recompensas</span>
               <span className="text-xs font-mono font-black text-emerald-500 block mt-1">
-                🪙 +{Math.min(75, Math.floor(score / 15))}
+                🪙 +{Math.max(5, Math.min(60, Math.floor(score / 15)) + (highestCombo > 3 ? 10 : 0))}
               </span>
             </div>
           </div>

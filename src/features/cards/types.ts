@@ -35,6 +35,11 @@ export interface CardAlbumCollection {
     badgeTitle: string;
     chestType: "prata" | "ouro" | "epico" | "lendario" | "mitico";
   };
+  isDynamic?: boolean;
+  subjectCourseName?: string;
+  generatedReason?: string;
+  generatedAt?: string;
+  tierNumber?: number;
 }
 
 export type CardPackType =
@@ -71,6 +76,7 @@ export interface UserCardInventory {
   cards: Record<string, number>; // cardId -> quantidade de cópias possuídas (1 = carta ativa no álbum, 2+ = repetidas)
   starShards: number; // Fragmentos Estelares acumulados via reciclagem de repetidas
   completedCollections: string[]; // IDs de coleções finalizadas e já recompensadas
+  dynamicAlbums?: CardAlbumCollection[]; // Álbuns gerados automaticamente conforme conquistas e avanço de nível
   claimedMilestones?: string[];
   totalPacksOpened: number;
   lastGoldenTradeDate?: string;

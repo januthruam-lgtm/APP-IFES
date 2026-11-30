@@ -101,6 +101,7 @@ interface ActiveClient {
   name: string;
   level: number;
   lastSeen: number;
+  avatar?: string;
   matricula?: string;
   courseId?: string;
   courseName?: string;
@@ -303,6 +304,83 @@ async function startServer() {
     }
   }
 
+  const modelCooldownUntil = new Map<string, number>();
+  const interpretedCurriculumCache = new Map<string, { pack: any; ts: number }>();
+  let lastGeminiFailureInfo: { reason: string; retryAfterSeconds: number } = {
+    reason: "AI_EMPTY_OR_TIMEOUT",
+    retryAfterSeconds: 0,
+  };
+
+  function parseRetryAfterSeconds(message: string): number {
+    const match = String(message || "").match(/retry(?:\s+in|Delay['":\s]+)(\d+(?:\.\d+)?)s/i);
+    if (match) {
+      const sec = Math.ceil(Number(match[1]));
+      if (Number.isFinite(sec) && sec > 0) return Math.min(180, sec);
+    }
+    return 60;
+  }
+
+  async function generateJsonWithGeminiFallback(
+    ai: GoogleGenAI,
+    prompt: string,
+    timeoutMs = 15000,
+    _temperature = 0.4,
+    label = "gemini"
+  ): Promise<any | null> {
+    const models = ["gemini-3.1-flash-lite", "gemini-4-hydrogen"];
+    lastGeminiFailureInfo = { reason: "AI_EMPTY_OR_TIMEOUT", retryAfterSeconds: 0 };
+
+    for (const model of models) {
+      const cooldownEnd = modelCooldownUntil.get(model) || 0;
+      if (Date.now() < cooldownEnd) {
+        const remaining = Math.max(1, Math.ceil((cooldownEnd - Date.now()) / 1000));
+        lastGeminiFailureInfo = { reason: "RATE_LIMITED", retryAfterSeconds: remaining };
+        continue;
+      }
+
+      const start = Date.now();
+      try {
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs)
+        );
+        const callPromise = ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+          },
+        });
+        const response = await Promise.race([callPromise, timeoutPromise]);
+        const text = response.text?.trim() || "";
+        if (!text) continue;
+        const cleaned = text
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/, "")
+          .replace(/\s*```$/, "")
+          .trim();
+        const parsed = JSON.parse(cleaned);
+        recordAiMetric(label, model, Date.now() - start, true);
+        return parsed;
+      } catch (err: any) {
+        recordAiMetric(label, model, Date.now() - start, false);
+        const msg = String(err?.message || err || "");
+        const status = Number(err?.status || err?.code || 0);
+        if (status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+          const retrySec = parseRetryAfterSeconds(msg);
+          modelCooldownUntil.set(model, Date.now() + retrySec * 1000);
+          lastGeminiFailureInfo = { reason: "RATE_LIMITED", retryAfterSeconds: retrySec };
+          console.warn(`[${label}] Cota temporária atingida no modelo ${model} (aguardando ${retrySec}s).`);
+        } else if (status === 404 || msg.includes("404") || msg.includes("NOT_FOUND")) {
+          modelCooldownUntil.set(model, Date.now() + 10 * 60 * 1000);
+          console.warn(`[${label}] Modelo ${model} indisponível (404), alternando para fallback.`);
+        } else {
+          console.warn(`[${label}] Falha com modelo ${model}:`, msg);
+        }
+      }
+    }
+    return null;
+  }
+
   // Endpoint de Métricas de Velocidade da IA (Seção 7 - Otimização Obrigatória da Velocidade)
   app.get("/api/ai/metrics", (req, res) => {
     const totalRequests = aiLatencyHistory.length;
@@ -315,7 +393,7 @@ async function startServer() {
       totalRequests,
       successRate: totalRequests > 0 ? `${Math.round((successfulRequests.length / totalRequests) * 100)}%` : "100%",
       avgDurationMs: `${avgDurationMs}ms`,
-      fastestModel: "gemini-2.5-flash",
+      fastestModel: "gemini-3.1-flash-lite",
       recentMetrics: aiLatencyHistory.slice(-20),
     });
   });
@@ -568,11 +646,10 @@ CRITICAL REQUIREMENTS:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.1-flash-lite",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
-          temperature: 0.2,
         },
       });
 
@@ -714,11 +791,10 @@ REGRAS OBRIGATÓRIAS:
       parts.push({ text: prompt });
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.1-flash-lite",
         contents: parts,
         config: {
           responseMimeType: "application/json",
-          temperature: 0.25,
         },
       });
 
@@ -944,6 +1020,345 @@ REGRAS OBRIGATÓRIAS:
     });
   }
 
+  // 10.0 INTERPRETAÇÃO COMPLETA DOS CONTEÚDOS DE UMA DISCIPLINA PARA GAMIFICAÇÃO
+  app.post("/api/games/interpret-curriculum", async (req, res) => {
+    try {
+      const {
+        courseId = "",
+        courseName = "",
+        courseCode = "",
+        rawContentDigest = "",
+        topicsHint = [],
+      } = req.body || {};
+
+      if (!courseName) {
+        return res.status(400).json({ success: false, error: "courseName é obrigatório." });
+      }
+
+      const safeDigest = String(rawContentDigest || "").slice(0, 12000);
+      const cacheKey = `${String(courseName).toLowerCase().trim()}::${safeDigest.slice(0, 240)}::${safeDigest.length}`;
+      const cachedEntry = interpretedCurriculumCache.get(cacheKey);
+      if (cachedEntry && Date.now() - cachedEntry.ts < 30 * 60 * 1000) {
+        return res.json({
+          success: true,
+          source: "server_cache",
+          pack: cachedEntry.pack,
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.json({
+          success: false,
+          reason: "GEMINI_API_KEY_MISSING",
+          courseId,
+          courseName,
+        });
+      }
+
+      const hintsText = Array.isArray(topicsHint) && topicsHint.length > 0
+        ? topicsHint.join(", ")
+        : "";
+
+      const prompt = `Você é o Arquiteto Pedagógico Sênior do Instituto Federal do Espírito Santo (IFES).
+Sua missão é LER, INTERPRETAR e ESTRUTURAR o conteúdo real da disciplina "${courseName}" (${courseCode || "IFES"}) para alimentar TODOS os minigames educativos do Brain Studio, garantindo 100% de coerência disciplinar.
+
+CONTEÚDOS REAIS DISPONÍVEIS DA DISCIPLINA (AVA Moodle, Tarefas, Materiais, Flashcards e Anotações do aluno):
+${safeDigest || `(Nenhum arquivo extra enviado ainda. Use apenas os tópicos oficiais conhecidos de "${courseName}": ${hintsText || courseName}.)`}
+
+REGRAS CRÍTICAS DE COERÊNCIA:
+1. TODOS os tópicos, perguntas, pares, palavras, cálculos, lógica e simulações DEVEM pertencer ESTRITAMENTE à disciplina "${courseName}".
+2. NUNCA misture assuntos de outras matérias (ex: não coloque Administração se a matéria for Matemática, Física, Programação, Biologia, etc.).
+3. Baseie-se fielmente nos conteúdos fornecidos acima. Em "wordTerms", cada "word" DEVE ser UMA ÚNICA PALAVRA em CAIXA ALTA de 4 a 10 letras (apenas A-Z sem acentos, espaços ou hífens).
+4. Em "mathProblems", crie cálculos numéricos aplicados à realidade de "${courseName}" com 4 opções numéricas distintas e "correctAnswer" exatamente igual a uma das opções.
+5. Em "simulationPack":
+   - "ecoScenario": simulação de gestão de projetos/decisões temáticas de "${courseName}" (4 projetos + 2 crises).
+   - "tycoonScenario": simulação de laboratório/estúdio/operação aplicada a "${courseName}" (3 papéis da área + 3 eventos de ciclo + 3 melhorias técnicas).
+   - "cipherChallenges": 4 perguntas-chave rápidas de "${courseName}" para desbloquear pistas numéricas de decodificação.
+
+RETORNE ESTRITAMENTE UM JSON VÁLIDO NO SEGUINTE FORMATO:
+{
+  "topics": [
+    {
+      "id": "t1",
+      "name": "Nome do Tópico",
+      "unitName": "Unidade 1",
+      "description": "Resumo curto do tópico",
+      "keyConcepts": ["Conceito 1", "Conceito 2", "Conceito 3"],
+      "referenceSummary": "Síntese fundamentada no conteúdo da matéria",
+      "difficulty": "Médio"
+    }
+  ],
+  "quizQuestions": [
+    {
+      "id": "qq1",
+      "topicName": "Nome do Tópico",
+      "unitName": "Unidade 1",
+      "question": "Pergunta clara e específica da matéria...",
+      "options": ["Correta", "Distrator 1", "Distrator 2", "Distrator 3"],
+      "correctIndex": 0,
+      "explanation": "Explicação pedagógica fundamentada.",
+      "difficulty": "Médio",
+      "referenceSource": "AVA IFES • ${courseName}"
+    }
+  ],
+  "memoryPairs": [
+    {
+      "id": "mp1",
+      "topicName": "Nome do Tópico",
+      "termA": "Conceito curto (máx 4 palavras)",
+      "termB": "Definição objetiva (máx 12 palavras)",
+      "hint": "Dica breve"
+    }
+  ],
+  "wordTerms": [
+    {
+      "id": "wt1",
+      "topicName": "Nome do Tópico",
+      "word": "CONCEITO",
+      "displayWord": "Conceito",
+      "hint": "Dica contextual",
+      "explanation": "Explicação curta dentro da matéria"
+    }
+  ],
+  "mathProblems": [
+    {
+      "id": "math1",
+      "topicName": "Nome do Tópico",
+      "equation": "Situação-problema quantitativa da matéria...",
+      "options": [10, 20, 30, 40],
+      "correctAnswer": 20,
+      "type": "Equação",
+      "explanation": "Resolução passo a passo."
+    }
+  ],
+  "logicChallenges": [
+    {
+      "id": "log1",
+      "topicName": "Nome do Tópico",
+      "title": "Título do Desafio Analítico",
+      "instruction": "Analise o cenário abaixo:",
+      "question": "Problema lógico-dedutivo da disciplina...",
+      "options": ["Opção A", "Opção B", "Opção C", "Opção D"],
+      "correctAnswer": "Opção A",
+      "explanation": "Justificativa lógica."
+    }
+  ],
+  "simulationPack": {
+    "ecoScenario": {
+      "themeTitle": "Título da Simulação Temática da Matéria",
+      "subtitle": "Subtítulo aplicado à disciplina",
+      "ecoMetricLabel": "Impacto / Qualidade",
+      "revMetricLabel": "Eficiência / Resultado",
+      "projects": [
+        {
+          "id": "ep1",
+          "name": "Projeto Aplicado 1",
+          "description": "Descrição coerente com a matéria",
+          "cost": 1500,
+          "ecoGain": 18,
+          "revGain": 2000,
+          "satisfactionGain": 10,
+          "topicTag": "Nome do Tópico",
+          "explanation": "Conceito aplicado na prática."
+        }
+      ],
+      "crises": [
+        {
+          "id": "ec1",
+          "title": "Desafio Situacional da Matéria",
+          "description": "Cenário crítico para decisão",
+          "options": [
+            { "label": "Solução técnica fundamentada", "cost": 800, "ecoImpact": 12, "revImpact": 500, "satImpact": 8, "feedback": "Decisão correta." },
+            { "label": "Atalho arriscado", "cost": 0, "ecoImpact": -12, "revImpact": 300, "satImpact": -10, "feedback": "Prejudicou o desempenho técnico." }
+          ]
+        }
+      ]
+    },
+    "tycoonScenario": {
+      "domainTitle": "Simulador Aplicado: ${courseName}",
+      "subtitle": "Gerencie recursos usando os conceitos da matéria",
+      "companyLabel": "Laboratório / Projeto IFES",
+      "productLabel": "Entregáveis Técnicos",
+      "rawMaterialLabel": "Recursos / Insumos",
+      "roles": [
+        { "id": "r1", "title": "Especialista da Área", "specialty": "Qualidade Técnica", "monthlySalary": 1800, "efficiencyBonus": 15, "qualityBonus": 12, "moraleBonus": 5, "avatar": "🧠" },
+        { "id": "r2", "title": "Analista de Processos", "specialty": "Produtividade", "monthlySalary": 1500, "efficiencyBonus": 20, "qualityBonus": 5, "moraleBonus": 5, "avatar": "📊" },
+        { "id": "r3", "title": "Coordenador Acadêmico", "specialty": "Clima e Integração", "monthlySalary": 1600, "efficiencyBonus": 10, "qualityBonus": 10, "moraleBonus": 15, "avatar": "🤝" }
+      ],
+      "macroEvents": [
+        { "month": 1, "title": "Início do Ciclo", "description": "Demanda estável nos projetos iniciais.", "impactType": "neutral", "demandMultiplier": 1.0, "costMultiplier": 1.0, "topicReference": "Unidade 1" },
+        { "month": 2, "title": "Avaliação de Desempenho", "description": "Exigência maior de qualidade técnica.", "impactType": "positive", "demandMultiplier": 1.25, "costMultiplier": 1.05, "topicReference": "Unidade 2" },
+        { "month": 3, "title": "Semana Tecnológica IFES", "description": "Alta procura por entregas de excelência.", "impactType": "positive", "demandMultiplier": 1.35, "costMultiplier": 1.0, "topicReference": "Unidade 3" }
+      ],
+      "upgrades": [
+        { "id": "up1", "name": "Padronização Técnica", "description": "Aplica metodologias da matéria para reduzir retrabalho.", "cost": 2200, "unlocked": false, "effectText": "+25% Eficiência" },
+        { "id": "up2", "name": "Controle de Qualidade", "description": "Instrumentos de verificação e revisão contínua.", "cost": 2800, "unlocked": false, "effectText": "+20% Qualidade" },
+        { "id": "up3", "name": "Automação Inteligente", "description": "Otimização de fluxo com ferramentas modernas.", "cost": 3500, "unlocked": false, "effectText": "-20% Custos" }
+      ]
+    },
+    "cipherChallenges": [
+      {
+        "id": "cc1",
+        "topicName": "Nome do Tópico",
+        "prompt": "Pergunta rápida da disciplina para liberar pista do código...",
+        "options": ["Correta", "Opção 2", "Opção 3", "Opção 4"],
+        "correctIndex": 0,
+        "explanation": "Explicação concisa."
+      }
+    ]
+  }
+}`;
+
+      const parsed = await generateJsonWithGeminiFallback(
+        ai,
+        prompt,
+        15000,
+        0.35,
+        "interpret_curriculum"
+      );
+
+      if (!parsed || !Array.isArray(parsed.topics) || parsed.topics.length === 0) {
+        return res.json({
+          success: false,
+          reason: lastGeminiFailureInfo.reason || "AI_EMPTY_OR_TIMEOUT",
+          retryAfterSeconds: lastGeminiFailureInfo.retryAfterSeconds || 0,
+          courseId,
+          courseName,
+        });
+      }
+
+      const normWord = (w: string) =>
+        String(w || "")
+          .toUpperCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^A-Z]/g, "");
+
+      const cleanPack = {
+        courseId,
+        courseName,
+        courseCode,
+        topics: parsed.topics.slice(0, 8).map((t: any, idx: number) => ({
+          id: String(t.id || `topic_${idx + 1}`),
+          name: String(t.name || `Tópico ${idx + 1}`).trim(),
+          unitName: String(t.unitName || `Unidade ${idx + 1}`).trim(),
+          description: String(t.description || `Conteúdo de ${courseName}`).trim(),
+          keyConcepts: Array.isArray(t.keyConcepts) ? t.keyConcepts.slice(0, 6).map(String) : [courseName],
+          referenceSummary: String(t.referenceSummary || `Interpretado de ${courseName}`).trim(),
+          difficulty: (["Fácil", "Médio", "Difícil"].includes(t.difficulty) ? t.difficulty : "Médio") as "Fácil" | "Médio" | "Difícil",
+        })),
+        quizQuestions: (Array.isArray(parsed.quizQuestions) ? parsed.quizQuestions : [])
+          .slice(0, 10)
+          .map((q: any, idx: number) => {
+            const rawOpts = Array.isArray(q.options) && q.options.length === 4 ? q.options.map(String) : ["Correta", "Alternativa B", "Alternativa C", "Alternativa D"];
+            const origIdx = typeof q.correctIndex === "number" && q.correctIndex >= 0 && q.correctIndex <= 3 ? q.correctIndex : 0;
+            const correctVal = rawOpts[origIdx];
+            const shuffled = [...rawOpts].sort(() => Math.random() - 0.5);
+            return {
+              id: String(q.id || `iq_${Date.now()}_${idx}`),
+              courseId,
+              courseName,
+              topicId: `t_${idx + 1}`,
+              topicName: String(q.topicName || parsed.topics[0]?.name || courseName),
+              unitName: String(q.unitName || "Unidade Curricular"),
+              question: String(q.question || "").trim(),
+              options: shuffled as [string, string, string, string],
+              correctIndex: Math.max(0, shuffled.indexOf(correctVal)),
+              explanation: String(q.explanation || `Conceito de ${courseName}.`),
+              difficulty: (["Fácil", "Médio", "Difícil"].includes(q.difficulty) ? q.difficulty : "Médio") as "Fácil" | "Médio" | "Difícil",
+              referenceSource: String(q.referenceSource || `AVA IFES • ${courseName}`),
+            };
+          })
+          .filter((q: any) => q.question.length > 8),
+        memoryPairs: (Array.isArray(parsed.memoryPairs) ? parsed.memoryPairs : [])
+          .slice(0, 10)
+          .map((p: any, idx: number) => ({
+            id: String(p.id || `imp_${Date.now()}_${idx}`),
+            courseId,
+            courseName,
+            topicName: String(p.topicName || parsed.topics[0]?.name || courseName),
+            termA: String(p.termA || "").trim(),
+            termB: String(p.termB || "").trim(),
+            hint: String(p.hint || courseName).trim(),
+            referenceSource: `AVA IFES • ${courseName}`,
+          }))
+          .filter((p: any) => p.termA.length > 1 && p.termB.length > 3),
+        wordTerms: (Array.isArray(parsed.wordTerms) ? parsed.wordTerms : [])
+          .slice(0, 10)
+          .map((w: any, idx: number) => {
+            const clean = normWord(w.word || w.displayWord || "");
+            return {
+              id: String(w.id || `iwt_${Date.now()}_${idx}`),
+              courseId,
+              courseName,
+              topicName: String(w.topicName || parsed.topics[0]?.name || courseName),
+              word: clean,
+              displayWord: String(w.displayWord || clean),
+              hint: String(w.hint || `Conceito de ${courseName}`),
+              explanation: String(w.explanation || `Termo estudado em ${courseName}.`),
+              referenceSource: `AVA IFES • ${courseName}`,
+            };
+          })
+          .filter((w: any) => w.word.length >= 4 && w.word.length <= 12),
+        mathProblems: (Array.isArray(parsed.mathProblems) ? parsed.mathProblems : [])
+          .slice(0, 8)
+          .map((m: any, idx: number) => {
+            const ans = Number(m.correctAnswer);
+            const rawOpts = Array.isArray(m.options) ? m.options.map(Number).filter((n: number) => !Number.isNaN(n)) : [];
+            const uniqueOpts = Array.from(new Set([ans, ...rawOpts])).filter((n) => !Number.isNaN(n));
+            while (uniqueOpts.length < 4 && !Number.isNaN(ans)) {
+              uniqueOpts.push(ans + (uniqueOpts.length + 1) * 5);
+            }
+            return {
+              id: String(m.id || `imath_${Date.now()}_${idx}`),
+              courseId,
+              courseName,
+              topicName: String(m.topicName || parsed.topics[0]?.name || courseName),
+              equation: String(m.equation || "").trim(),
+              options: uniqueOpts.slice(0, 4).sort((a, b) => a - b),
+              correctAnswer: ans,
+              type: (["Financeira", "Equação", "Porcentagem", "Função", "Computacional", "Física"].includes(m.type) ? m.type : "Equação") as any,
+              explanation: String(m.explanation || `Aplicação quantitativa de ${courseName}.`),
+              referenceSource: `AVA IFES • ${courseName}`,
+            };
+          })
+          .filter((m: any) => m.equation.length > 8 && !Number.isNaN(m.correctAnswer) && m.options.length === 4),
+        logicChallenges: (Array.isArray(parsed.logicChallenges) ? parsed.logicChallenges : [])
+          .slice(0, 6)
+          .map((l: any, idx: number) => ({
+            id: String(l.id || `ilog_${Date.now()}_${idx}`),
+            courseId,
+            courseName,
+            topicName: String(l.topicName || parsed.topics[0]?.name || courseName),
+            title: String(l.title || `Análise em ${courseName}`),
+            instruction: String(l.instruction || "Analise os dados abaixo:"),
+            question: String(l.question || "").trim(),
+            options: Array.isArray(l.options) && l.options.length >= 2 ? l.options.map(String) : ["Sim", "Não"],
+            correctAnswer: String(l.correctAnswer || l.options?.[0] || ""),
+            explanation: String(l.explanation || `Raciocínio aplicado em ${courseName}.`),
+            referenceSource: `AVA IFES • ${courseName}`,
+          }))
+          .filter((l: any) => l.question.length > 8),
+        simulationPack: parsed.simulationPack || null,
+      };
+
+      interpretedCurriculumCache.set(cacheKey, { pack: cleanPack, ts: Date.now() });
+
+      return res.json({
+        success: true,
+        source: "gemini_ai",
+        pack: cleanPack,
+      });
+    } catch (err: any) {
+      console.warn("[API /games/interpret-curriculum] Erro:", err?.message || err);
+      return res.json({
+        success: false,
+        reason: err?.message || "INTERPRET_ERROR",
+      });
+    }
+  });
+
   // 10.1 GERADOR DINÂMICO DE PERGUNTAS DE QUIZ COM IA & PREVENÇÃO DE REPETIÇÃO (AVA IFES)
   app.post("/api/quiz/generate-questions", async (req, res) => {
     try {
@@ -956,7 +1371,6 @@ REGRAS OBRIGATÓRIAS:
         excludeQuestions = [],
         academicContext = "",
         isReviewMode = false,
-        language = "pt-BR",
       } = req.body || {};
 
       const qCount = Math.min(10, Math.max(3, Number(count) || 5));
@@ -966,14 +1380,17 @@ REGRAS OBRIGATÓRIAS:
 
       const ai = getGeminiClient();
 
-      // Tentativa de IA com timeout estrito de 3.8 segundos para resposta instantânea
       if (ai) {
-        try {
-          const prompt = `Você é o examinador pedagógico sênior oficial do Instituto Federal do Espírito Santo (IFES).
+        const prompt = `Você é o examinador pedagógico sênior oficial do Instituto Federal do Espírito Santo (IFES).
 Gere exatamente ${qCount} perguntas INÉDITAS de múltipla escolha estritamente baseadas na disciplina "${subject}"${topic ? ` e especificamente no tópico curricular "${topic}"` : ""}.
 ${isReviewMode ? "ATENÇÃO: MODO DE REVISÃO INTELIGENTE ATIVADO! O estudante teve dificuldades conceituais neste tópico anteriormente." : ""}
-BASE CURRICULAR: ${academicContext || `Matriz curricular de "${subject}" ministrada no IFES.`}
-DIRETRIZES: Nível "${schoolLevel}", dificuldade "${difficulty}". 4 alternativas plausíveis (Apenas UMA correta). Explicação didática vinculada à disciplina.
+CONTEÚDOS REAIS DA DISCIPLINA:
+${academicContext || `Matriz curricular de "${subject}" ministrada no IFES.`}
+DIRETRIZES:
+- Nível "${schoolLevel}", dificuldade "${difficulty}".
+- 4 alternativas plausíveis (apenas UMA correta).
+- Nunca misture assuntos de outras matérias!
+- Explicação didática fundamentada no conteúdo de "${subject}".
 Perguntas já apresentadas (não repetir): ${recentExcludes || "(Nenhuma)"}.
 Retorne ESTRITAMENTE JSON:
 {
@@ -992,77 +1409,52 @@ Retorne ESTRITAMENTE JSON:
   ]
 }`;
 
-          const quizStart = Date.now();
-          const aiPromise = ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: prompt,
-            config: {
-              responseMimeType: "application/json",
-              temperature: 0.4,
-            },
-          });
+        const parsed = await generateJsonWithGeminiFallback(ai, prompt, 10000, 0.4, "quiz_generate");
+        if (parsed?.questions && Array.isArray(parsed.questions) && parsed.questions.length >= 2) {
+          const validated = parsed.questions.map((q: any, idx: number) => ({
+            id: q.id || `ai-q-${Date.now()}-${idx}`,
+            question: String(q.question || "").trim(),
+            options: Array.isArray(q.options) && q.options.length === 4
+              ? q.options.map(String)
+              : ["Opção A", "Opção B", "Opção C", "Opção D"],
+            correctIndex: typeof q.correctIndex === "number" && q.correctIndex >= 0 && q.correctIndex <= 3
+              ? q.correctIndex
+              : 0,
+            explanation: String(q.explanation || `Conceito fundamentado na disciplina de ${subject}.`),
+            category: subject,
+            topic: String(q.topic || topic || "Conteúdo Geral"),
+          })).filter((q: any) => q.question.length > 5);
 
-          const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("AI_TIMEOUT")), 3500)
-          );
-
-          const response: any = await Promise.race([aiPromise, timeoutPromise]);
-          const raw = response.text?.trim() || "";
-
-          if (raw) {
-            const cleaned = raw.replace(/^```json/i, "").replace(/^```/, "").replace(/```$/, "").trim();
-            const parsed = JSON.parse(cleaned);
-
-            if (parsed.questions && Array.isArray(parsed.questions) && parsed.questions.length >= 3) {
-              const validated = parsed.questions.map((q: any, idx: number) => ({
-                id: q.id || `ai-q-${Date.now()}-${idx}`,
-                question: String(q.question || "").trim(),
-                options: Array.isArray(q.options) && q.options.length === 4
-                  ? q.options.map(String)
-                  : ["Opção A", "Opção B", "Opção C", "Opção D"],
-                correctIndex: typeof q.correctIndex === "number" && q.correctIndex >= 0 && q.correctIndex <= 3
-                  ? q.correctIndex
-                  : 0,
-                explanation: String(q.explanation || `Conceito fundamentado na disciplina de ${subject}.`),
-                category: subject,
-                topic: String(q.topic || topic || "Conteúdo Geral"),
-              })).filter((q: any) => q.question.length > 5);
-
-              if (validated.length >= 3) {
-                return res.json({
-                  success: true,
-                  source: "gemini_ai",
-                  subject,
-                  topic,
-                  difficulty,
-                  count: validated.length,
-                  questions: validated,
-                });
-              }
-            }
+          if (validated.length >= 2) {
+            return res.json({
+              success: true,
+              source: "gemini_ai",
+              subject,
+              topic,
+              difficulty,
+              count: validated.length,
+              questions: validated,
+            });
           }
-        } catch (aiErr: any) {
-          console.log("[Quiz-AI] IA não respondeu a tempo ou falhou, ativando contingência curricular imediata:", aiErr?.message || aiErr);
         }
       }
 
-      // Contingência Curricular Instantânea do IFES: Garante 0% de erro e resposta em menos de 10ms!
       const fallbackQuestions = generateCurricularFallbackQuestions(subject, topic, difficulty, qCount);
       return res.json({
-        success: true,
-        source: "academic_syllabus",
+        success: fallbackQuestions.length > 0,
+        source: fallbackQuestions.length > 0 ? "academic_syllabus" : "insufficient_content",
         subject,
-        topic: topic || "Ementa Oficial IFES",
+        topic: topic || `Ementa de ${subject}`,
         difficulty,
         count: fallbackQuestions.length,
         questions: fallbackQuestions,
       });
     } catch (err: any) {
-      console.warn("[API /quiz/generate-questions] Contingência de segurança ativada:", err?.message || err);
-      const safeQuestions = generateCurricularFallbackQuestions(req.body?.subject || "Administração", req.body?.topic || "", "Médio", 5);
+      console.warn("[API /quiz/generate-questions] Erro:", err?.message || err);
+      const safeQuestions = generateCurricularFallbackQuestions(req.body?.subject || "", req.body?.topic || "", "Médio", 5);
       return res.json({
-        success: true,
-        source: "emergency_syllabus",
+        success: safeQuestions.length > 0,
+        source: safeQuestions.length > 0 ? "emergency_syllabus" : "insufficient_content",
         questions: safeQuestions,
       });
     }
@@ -1086,75 +1478,55 @@ Retorne ESTRITAMENTE JSON:
       const ai = getGeminiClient();
 
       if (ai) {
-        try {
-          const excludesList = Array.isArray(excludeItems)
-            ? excludeItems.slice(-30).map((item: string) => `- ${item}`).join("\n")
-            : "";
+        const excludesList = Array.isArray(excludeItems)
+          ? excludeItems.slice(-30).map((item: string) => `- ${item}`).join("\n")
+          : "";
+        const ctxBlock = academicContext
+          ? `\nCONTEÚDO REAL DA MATÉRIA:\n${String(academicContext).slice(0, 5000)}`
+          : "";
 
-          let prompt = "";
-          if (gameType === "memory_pairs") {
-            prompt = `Você é um coordenador pedagógico do IFES.
+        let prompt = "";
+        if (gameType === "memory_pairs") {
+          prompt = `Você é um coordenador pedagógico do IFES.
 Gere exatamente ${safeCount} pares educativos de CONCEITO <-> DEFINIÇÃO para o jogo de Memória Cognitiva.
-Disciplina: "${subject}"${topic ? `, Tópico "${topic}"` : ""}. Nível: ${schoolLevel}.
-REGRAS: "termA" é o Termo Técnico Curricular (máximo 4 palavras). "termB" é o Significado ou Aplicação (máximo 12 palavras). "hint" dica sucinta.
+Disciplina ESTRITA: "${subject}"${topic ? `, Tópico "${topic}"` : ""}. Nível: ${schoolLevel}.${ctxBlock}
+REGRAS: "termA" é o Termo Técnico Curricular de "${subject}" (máximo 4 palavras). "termB" é o Significado ou Aplicação (máximo 12 palavras). "hint" dica sucinta.
 Exclusões: ${excludesList || "(Nenhum)"}.
 Retorne JSON: { "subject": "${subject}", "pairs": [{ "id": "p1", "termA": "Termo", "termB": "Definição", "hint": "Dica" }] }`;
-          } else if (gameType === "academic_terms") {
-            prompt = `Você é um professor do IFES.
-Gere exatamente ${safeCount} termos acadêmicos da disciplina "${subject}"${topic ? ` ("${topic}")` : ""} para Mestre das Palavras.
-REGRAS: "word" palavra única em CAIXA ALTA (4 a 10 letras, sem espaços ou acentos). "hint" dica contextual. "explanation" explicação pedagógica de 2 frases.
+        } else if (gameType === "academic_terms") {
+          prompt = `Você é um professor do IFES.
+Gere exatamente ${safeCount} termos acadêmicos ESTRITAMENTE da disciplina "${subject}"${topic ? ` ("${topic}")` : ""} para Mestre das Palavras.${ctxBlock}
+REGRAS: "word" palavra única em CAIXA ALTA (4 a 10 letras, APENAS A-Z sem espaços ou acentos). "hint" dica contextual dentro de "${subject}". "explanation" explicação pedagógica de 2 frases.
 Exclusões: ${excludesList || "(Nenhum)"}.
 Retorne JSON: { "subject": "${subject}", "terms": [{ "id": "t1", "word": "PALAVRA", "hint": "Dica", "explanation": "Explicação" }] }`;
-          } else if (gameType === "math_problems") {
-            prompt = `Você é professor de Métodos Quantitativos do IFES.
-Gere exatamente ${safeCount} problemas de cálculo contextualizados na matriz de "${subject}".
-REGRAS: "equation" situação problema curta. "options" 4 números distintos. "correctAnswer" a resposta correta em options. "explanation" passo a passo.
-Retorne JSON: { "subject": "${subject}", "problems": [{ "id": "pr1", "equation": "Problema...", "options": [10, 20, 30, 40], "correctAnswer": 20, "type": "Financeira", "explanation": "Passo a passo" }] }`;
-          } else {
-            prompt = `Você é professor de Lógica e Tomada de Decisão do IFES.
-Gere exatamente ${safeCount} desafios de raciocínio dedutivo ou sequências lógicas para "${subject}".
-Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": "Regra Lógica", "instruction": "Instrução", "question": "Pergunta", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "explanation": "Dedução" }] }`;
-          }
+        } else if (gameType === "math_problems") {
+          prompt = `Você é professor de Métodos Quantitativos do IFES.
+Gere exatamente ${safeCount} problemas numéricos contextualizados ESTRITAMENTE na disciplina "${subject}"${topic ? ` (tópico "${topic}")` : ""}.${ctxBlock}
+REGRAS: "equation" situação problema curta e real da matéria. "options" 4 números distintos. "correctAnswer" a resposta exata contida em options. "explanation" passo a passo.
+Retorne JSON: { "subject": "${subject}", "problems": [{ "id": "pr1", "equation": "Problema...", "options": [10, 20, 30, 40], "correctAnswer": 20, "type": "Equação", "explanation": "Passo a passo" }] }`;
+        } else {
+          prompt = `Você é professor de Lógica e Análise do IFES.
+Gere exatamente ${safeCount} desafios de raciocínio dedutivo ou diagnóstico contextualizados ESTRITAMENTE na disciplina "${subject}"${topic ? ` ("${topic}")` : ""}.${ctxBlock}
+Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": "Título", "instruction": "Instrução", "question": "Pergunta", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "explanation": "Dedução" }] }`;
+        }
 
-          const challengeStart = Date.now();
-          const aiPromise = ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: prompt,
-            config: {
-              responseMimeType: "application/json",
-              temperature: 0.5,
-            },
+        const parsed = await generateJsonWithGeminiFallback(ai, prompt, 10000, 0.45, `games_${gameType}`);
+        if (parsed) {
+          return res.json({
+            success: true,
+            source: "gemini_ai",
+            gameType,
+            subject,
+            data: parsed,
           });
-
-          const timeoutPromise = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("AI_TIMEOUT")), 3500)
-          );
-
-          const response: any = await Promise.race([aiPromise, timeoutPromise]);
-          const raw = response.text?.trim() || "";
-
-          if (raw) {
-            const cleaned = raw.replace(/^```json/i, "").replace(/^```/, "").replace(/```$/, "").trim();
-            const parsed = JSON.parse(cleaned);
-            return res.json({
-              success: true,
-              source: "gemini_ai",
-              gameType,
-              subject,
-              data: parsed,
-            });
-          }
-        } catch (e: any) {
-          console.log("[Games-AI] IA timeout/falha, usando contingência curricular instantânea:", e?.message);
         }
       }
 
-      // Fallback curricular instantâneo e rigorosamente coerente com a disciplina selecionada
-      const s = (subject || "").toLowerCase();
+      const s = (subject || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       let fallbackData: any = {};
 
       if (gameType === "memory_pairs") {
-        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+        if (s.includes("finan") || s.includes("orcament") || s.includes("custo")) {
           fallbackData = {
             pairs: [
               { id: "fp_fin_1", termA: "MCU", termB: "Preço de venda menos custos e despesas variáveis", hint: "Margem" },
@@ -1165,7 +1537,7 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
               { id: "fp_fin_6", termA: "EBITDA", termB: "Lucro antes de juros, impostos, depreciação e amortização", hint: "Geração Operacional" },
             ],
           };
-        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+        } else if (s.includes("logist") || s.includes("producao")) {
           fallbackData = {
             pairs: [
               { id: "fp_log_1", termA: "Curva ABC", termB: "Classificação de estoques pelo valor financeiro acumulado (80/20)", hint: "Pareto" },
@@ -1176,29 +1548,45 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
               { id: "fp_log_6", termA: "Just in Time", termB: "Produzir apenas no momento exato e quantidade demandada", hint: "Eliminação de Desperdício" },
             ],
           };
-        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+        } else if (s.includes("informat") || s.includes("computa") || s.includes("programacao") || s.includes("web") || s.includes("algoritmo") || s.includes("banco de dados") || s.includes("rede")) {
           fallbackData = {
             pairs: [
-              { id: "fp_inf_1", termA: "PROCV", termB: "Pesquisa vertical de valores em tabelas com base em chave", hint: "Planilha" },
+              { id: "fp_inf_1", termA: "Big-O", termB: "Notação que mede a eficiência temporal e espacial de algoritmos", hint: "Complexidade" },
               { id: "fp_inf_2", termA: "PRIMARY KEY", termB: "Identificador único e irrepetível de cada registro na tabela SQL", hint: "Banco de Dados" },
               { id: "fp_inf_3", termA: "Tríade CID", termB: "Confidencialidade, Integridade e Disponibilidade da informação", hint: "Segurança" },
-              { id: "fp_inf_4", termA: "SELECT", termB: "Comando SQL para consultar e recuperar dados filtrados", hint: "Consulta DML" },
-              { id: "fp_inf_5", termA: "Backup", termB: "Cópia de segurança para recuperação e contingência de dados", hint: "Resiliência" },
-              { id: "fp_inf_6", termA: "Tabela Dinâmica", termB: "Ferramenta de síntese e cruzamento analítico de dados", hint: "Relatórios" },
+              { id: "fp_inf_4", termA: "DNS", termB: "Serviço que traduz nomes de domínio para endereços IP", hint: "Redes" },
+              { id: "fp_inf_5", termA: "REST API", termB: "Arquitetura HTTP baseada em recursos e verbos GET/POST/PUT", hint: "Web" },
+              { id: "fp_inf_6", termA: "Pilha (LIFO)", termB: "Último elemento inserido é o primeiro a ser removido", hint: "Estruturas" },
             ],
           };
-        } else if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação") || s.includes("comunicação")) {
+        } else if (s.includes("matemat") || s.includes("calculo")) {
+          fallbackData = {
+            pairs: [
+              { id: "fp_mat_1", termA: "Pitágoras", termB: "Quadrado da hipotenusa igual à soma dos quadrados dos catetos", hint: "Geometria" },
+              { id: "fp_mat_2", termA: "Delta > 0", termB: "Equação do 2º grau possui duas raízes reais distintas", hint: "Bhaskara" },
+              { id: "fp_mat_3", termA: "Razão da PA", termB: "Diferença constante entre um termo e seu antecessor", hint: "Sequências" },
+              { id: "fp_mat_4", termA: "Mediana", termB: "Valor central de um conjunto numérico ordenado", hint: "Estatística" },
+            ],
+          };
+        } else if (s.includes("fisica") || s.includes("circuito")) {
+          fallbackData = {
+            pairs: [
+              { id: "fp_fis_1", termA: "1ª Lei de Ohm", termB: "Tensão elétrica igual à resistência vezes a corrente (U = R·I)", hint: "Circuitos" },
+              { id: "fp_fis_2", termA: "2ª Lei de Newton", termB: "Força resultante igual ao produto da massa pela aceleração", hint: "Dinâmica" },
+              { id: "fp_fis_3", termA: "Energia Cinética", termB: "Energia associada ao movimento dos corpos (mv²/2)", hint: "Mecânica" },
+              { id: "fp_fis_4", termA: "LKC", termB: "Soma das correntes que entram no nó igual às que saem", hint: "Kirchhoff" },
+            ],
+          };
+        } else if (s.includes("portugues") || s.includes("lingua") || s.includes("redacao")) {
           fallbackData = {
             pairs: [
               { id: "fp_port_1", termA: "Respeitosamente", termB: "Fecho oficial para autoridades de hierarquia superior", hint: "Fecho Formal" },
               { id: "fp_port_2", termA: "Atenciosamente", termB: "Fecho oficial para mesma hierarquia ou subordinados", hint: "Fecho Padrão" },
               { id: "fp_port_3", termA: "Partícula SE", termB: "Apassivadora com VTD ou indeterminadora com VTI", hint: "Sintaxe" },
               { id: "fp_port_4", termA: "Concordância", termB: "Harmonia entre verbo e sujeito ou substantivo e adjetivo", hint: "Gramática" },
-              { id: "fp_port_5", termA: "Ofício", termB: "Comunicação externa formal enviada entre órgãos públicos", hint: "Redação Oficial" },
-              { id: "fp_port_6", termA: "Memorando", termB: "Comunicação eminentemente interna entre unidades do IFES", hint: "Comunicação Interna" },
             ],
           };
-        } else {
+        } else if (s.includes("administra") || s.includes("tga") || s.includes("pesso") || s.includes("market") || s.includes("contab")) {
           fallbackData = {
             pairs: [
               { id: "fp_adm_1", termA: "Fayol", termB: "Fundador da Teoria Clássica e das 5 funções do gestor (POCCC)", hint: "Teoria Clássica" },
@@ -1209,121 +1597,116 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
               { id: "fp_adm_6", termA: "Contingência", termB: "A melhor estrutura depende das variáveis ambientais e externas", hint: "Relativismo" },
             ],
           };
+        } else {
+          fallbackData = { pairs: [] };
         }
       } else if (gameType === "academic_terms") {
-        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+        if (s.includes("finan") || s.includes("orcament") || s.includes("custo")) {
           fallbackData = {
             terms: [
               { id: "ft_fin_1", word: "MARGEM", hint: "Diferença entre o preço de venda e os custos variáveis", explanation: "A margem de contribuição garante a absorção dos custos fixos e a formação do lucro." },
               { id: "ft_fin_2", word: "CAIXA", hint: "Disponibilidades imediatas para saldar dívidas operacionais", explanation: "O fluxo de caixa operacional é a bússola de solvência da organização." },
               { id: "ft_fin_3", word: "LUCRO", hint: "Resultado financeiro positivo apurado ao final do exercício", explanation: "O lucro líquido recompensa o risco assumido pelos investidores." },
               { id: "ft_fin_4", word: "JUROS", hint: "Remuneração do capital emprestado ao longo do tempo", explanation: "Taxas de juros compostos incidem sobre o montante acumulado a cada período." },
-              { id: "ft_fin_5", word: "BALANCO", hint: "Demonstração patrimonial da posição estática da empresa", explanation: "O Balanço Patrimonial equilibra Ativo, Passivo e Patrimônio Líquido." },
             ],
           };
-        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+        } else if (s.includes("matemat") || s.includes("calculo")) {
           fallbackData = {
             terms: [
-              { id: "ft_log_1", word: "ESTOQUE", hint: "Acumulação de insumos ou produtos para suprir a demanda", explanation: "A gestão eficiente de estoques evita desabastecimento e custos de capital parado." },
-              { id: "ft_log_2", word: "MODAIS", hint: "Vias de transporte de mercadorias (ferroviário, rodoviário, etc)", explanation: "A multimodalidade viabiliza o escoamento eficiente da produção." },
-              { id: "ft_log_3", word: "LEADTIME", hint: "Tempo total entre a emissão do pedido e a chegada ao cliente", explanation: "Reduzir o lead time aumenta a competitividade e agilidade de atendimento." },
-              { id: "ft_log_4", word: "KAIZEN", hint: "Filosofia japonesa de melhoria contínua gradual no trabalho", explanation: "O Kaizen envolve todos os colaboradores na busca de eficiência diária." },
-              { id: "ft_log_5", word: "CARGA", hint: "Conjunto de mercadorias acondicionadas para transporte", explanation: "A consolidação de cargas otimiza a taxa de ocupação dos veículos." },
+              { id: "ft_mat_1", word: "PARABOLA", hint: "Curva gráfica de uma função do 2º grau", explanation: "A concavidade da parábola depende do sinal do coeficiente a." },
+              { id: "ft_mat_2", word: "HIPOTENUSA", hint: "Maior lado de um triângulo retângulo", explanation: "Pelo Teorema de Pitágoras, a² = b² + c²." },
+              { id: "ft_mat_3", word: "MEDIANA", hint: "Valor central de um conjunto numérico ordenado", explanation: "Divide a amostra ordenada em duas partes iguais." },
+              { id: "ft_mat_4", word: "LOGARITMO", hint: "Função inversa da exponenciação", explanation: "Muito aplicada em escalas e juros compostos." },
             ],
           };
-        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+        } else if (s.includes("fisica") || s.includes("circuito")) {
+          fallbackData = {
+            terms: [
+              { id: "ft_fis_1", word: "INERCIA", hint: "Tendência do corpo resistir à mudança de velocidade", explanation: "Descrita pela 1ª Lei de Newton." },
+              { id: "ft_fis_2", word: "RESISTOR", hint: "Componente elétrico que limita a corrente elétrica", explanation: "Obedece à 1ª Lei de Ohm (U = R·I)." },
+              { id: "ft_fis_3", word: "CORRENTE", hint: "Fluxo ordenado de cargas elétricas em Ampères", explanation: "Medida em série pelo amperímetro." },
+            ],
+          };
+        } else if (s.includes("informat") || s.includes("computa") || s.includes("programacao") || s.includes("web") || s.includes("algoritmo") || s.includes("banco de dados") || s.includes("rede")) {
           fallbackData = {
             terms: [
               { id: "ft_inf_1", word: "TABELA", hint: "Estrutura relacional de dados em linhas e colunas no SQL", explanation: "Tabelas armazenam registros padronizados para consultas rápidas." },
-              { id: "ft_inf_2", word: "BACKUP", hint: "Cópia preventiva de segurança de bancos de dados", explanation: "Rotinas de backup garantem a disponibilidade perante incidentes de segurança." },
-              { id: "ft_inf_3", word: "CODIGO", hint: "Instruções lógicas executáveis escritas em linguagem técnica", explanation: "O código-fonte define as regras de negócio dos sistemas corporativos." },
-              { id: "ft_inf_4", word: "LOGICA", hint: "Estrutura de encadeamento coerente de comandos e dados", explanation: "A lógica de programação orienta o fluxo de decisão de algoritmos." },
-              { id: "ft_inf_5", word: "DADOS", hint: "Conjunto de valores brutos processados pela tecnologia", explanation: "Dados transformam-se em informação estratégica para suporte à gestão." },
+              { id: "ft_inf_2", word: "PROMISE", hint: "Objeto JavaScript que representa resultado futuro assíncrono", explanation: "Facilita o tratamento de chamadas de rede com async/await." },
+              { id: "ft_inf_3", word: "RECURSAO", hint: "Função que chama a si mesma até o caso base", explanation: "Base para árvores, grafos e algoritmos eficientes." },
+              { id: "ft_inf_4", word: "ROTEADOR", hint: "Equipamento que encaminha pacotes IP entre redes", explanation: "Atua na camada 3 do modelo OSI." },
             ],
           };
-        } else if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação") || s.includes("comunicação")) {
-          fallbackData = {
-            terms: [
-              { id: "ft_port_1", word: "COESAO", hint: "Ligação gramatical harmoniosa entre as frases do texto", explanation: "A coesão textual estrutura a clareza de relatórios e artigos acadêmicos." },
-              { id: "ft_port_2", word: "OFICIO", hint: "Correspondência externa oficial emitida entre órgãos públicos", explanation: "O ofício obedece às normas rígidas do Manual de Redação da Presidência." },
-              { id: "ft_port_3", word: "CLAREZA", hint: "Atributo que permite imediata compreensão pelo leitor", explanation: "A clareza na redação técnica previne ambiguidades operacionais." },
-              { id: "ft_port_4", word: "SINTAXE", hint: "Estudo das regras de relação e concordância entre palavras", explanation: "O domínio da sintaxe assegura correção gramatical na comunicação corporativa." },
-              { id: "ft_port_5", word: "CONCISAO", hint: "Transmitir o máximo de ideias com o mínimo de palavras", explanation: "A concisão otimiza o tempo de leitura dos despachos institucionais." },
-            ],
-          };
-        } else {
+        } else if (s.includes("administra") || s.includes("tga") || s.includes("pesso") || s.includes("logist") || s.includes("market") || s.includes("contab")) {
           fallbackData = {
             terms: [
               { id: "ft_adm_1", word: "EFICACIA", hint: "Atingir com sucesso os alvos e metas traçados pelo plano", explanation: "Eficácia foca nos resultados concretos atingidos pela organização." },
               { id: "ft_adm_2", word: "OBJETIVO", hint: "Alvo estratégico delimitado que orienta as ações da equipe", explanation: "Na APO de Peter Drucker, objetivos claros mobilizam a energia coletiva." },
-              { id: "ft_adm_3", word: "NORMAS", hint: "Regulamentos formais prescritos que asseguram previsibilidade", explanation: "Normas escritas conferem segurança jurídica e continuidade institucional." },
-              { id: "ft_adm_4", word: "SINERGIA", hint: "O todo organizacional que supera a mera soma das partes", explanation: "A cooperação interdepartamental gera resultados sinérgicos superiores." },
-              { id: "ft_adm_5", word: "LIDER", hint: "Condutor que orienta, motiva e engaja pessoas rumo à visão", explanation: "A liderança transformacional inspira a inovação contínua." },
+              { id: "ft_adm_3", word: "SINERGIA", hint: "O todo organizacional que supera a mera soma das partes", explanation: "A cooperação interdepartamental gera resultados sinérgicos superiores." },
+              { id: "ft_adm_4", word: "ESTOQUE", hint: "Acumulação de insumos ou produtos para suprir a demanda", explanation: "A gestão eficiente de estoques evita rupturas produtivas." },
             ],
           };
+        } else {
+          fallbackData = { terms: [] };
         }
       } else if (gameType === "math_problems") {
-        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+        if (s.includes("finan") || s.includes("orcament") || s.includes("custo")) {
           fallbackData = {
             problems: [
               { id: "fmp_fin_1", equation: "Custo Fixo = R$ 15.000, Preço = R$ 100, Custo Variável = R$ 60. Qual o Ponto de Equilíbrio em unidades?", options: [250, 300, 375, 400], correctAnswer: 375, type: "Financeira", explanation: "MCU = 100 - 60 = R$ 40. PE = 15.000 ÷ 40 = 375 unidades." },
               { id: "fmp_fin_2", equation: "Um capital de R$ 4.000 aplicado a juros simples de 3% ao mês durante 5 meses renderá de juros:", options: [500, 600, 650, 700], correctAnswer: 600, type: "Financeira", explanation: "J = 4.000 × 0,03 × 5 = R$ 600." },
-              { id: "fmp_fin_3", equation: "Ativo Circulante = R$ 85.000 e Passivo Circulante = R$ 55.000. Qual o Capital Circulante Líquido (CCL)?", options: [25000, 30000, 35000, 40000], correctAnswer: 30000, type: "Financeira", explanation: "CCL = AC - PC = 85.000 - 55.000 = R$ 30.000." },
             ],
           };
-        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+        } else if (s.includes("matemat") || s.includes("calculo")) {
           fallbackData = {
             problems: [
-              { id: "fmp_log_1", equation: "Consumo diário = 20 peças. Lead time do fornecedor = 5 dias. Margem de segurança de 50%. Estoque de segurança = ?", options: [30, 40, 50, 60], correctAnswer: 50, type: "Função", explanation: "Consumo no lead time = 20 × 5 = 100 peças. Margem de 50% = 100 × 0,50 = 50 peças." },
-              { id: "fmp_log_2", equation: "Um almoxarifado possui 500 itens cadastrados. Pela Curva ABC, quantos itens são da Classe A (20%)?", options: [50, 80, 100, 150], correctAnswer: 100, type: "Porcentagem", explanation: "20% de 500 itens = 0,20 × 500 = 100 itens vitais." },
+              { id: "fmp_mat_1", equation: "Um triângulo retângulo tem catetos de 6 cm e 8 cm. Qual a medida da hipotenusa?", options: [9, 10, 12, 14], correctAnswer: 10, type: "Equação", explanation: "h² = 6² + 8² = 36 + 64 = 100 => h = 10 cm." },
+              { id: "fmp_mat_2", equation: "Em uma PA com a₁ = 4 e razão r = 3, qual o valor do 10º termo?", options: [28, 31, 34, 37], correctAnswer: 31, type: "Função", explanation: "a₁₀ = 4 + (10 - 1)×3 = 4 + 27 = 31." },
             ],
           };
-        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+        } else if (s.includes("fisica") || s.includes("circuito")) {
           fallbackData = {
             problems: [
-              { id: "fmp_inf_1", equation: "Um pen-drive possui 16 GB livres. Sabendo que cada arquivo de vídeo ocupa 500 MB, quantos vídeos cabem?", options: [24, 28, 32, 36], correctAnswer: 32, type: "Computacional", explanation: "16 GB = 16.000 MB. 16.000 ÷ 500 = 32 vídeos." },
-              { id: "fmp_inf_2", equation: "Uma tabela SQL tinha 1.200 linhas. Foram inseridos 20% novos registros e apagados 40. Qual o total final?", options: [1360, 1400, 1440, 1480], correctAnswer: 1400, type: "Computacional", explanation: "1.200 + (0,20 × 1.200) - 40 = 1.200 + 240 - 40 = 1.400 linhas." },
+              { id: "fmp_fis_1", equation: "Um resistor de 20 Ω é ligado a uma fonte de 120 V. Qual a corrente elétrica em Ampères?", options: [4, 6, 8, 10], correctAnswer: 6, type: "Física", explanation: "I = U ÷ R = 120 ÷ 20 = 6 A." },
+              { id: "fmp_fis_2", equation: "Uma força resultante de 60 N atua em um corpo de 12 kg. Qual a aceleração em m/s²?", options: [3, 4, 5, 6], correctAnswer: 5, type: "Física", explanation: "a = F ÷ m = 60 ÷ 12 = 5 m/s²." },
+            ],
+          };
+        } else if (s.includes("informat") || s.includes("computa") || s.includes("programacao") || s.includes("web") || s.includes("algoritmo") || s.includes("banco de dados") || s.includes("rede")) {
+          fallbackData = {
+            problems: [
+              { id: "fmp_inf_1", equation: "Um vetor ordenado tem 1.024 itens. No máximo quantas comparações a Busca Binária faz?", options: [8, 10, 11, 16], correctAnswer: 11, type: "Computacional", explanation: "log₂(1024) + 1 = 11 comparações no pior caso." },
+              { id: "fmp_inf_2", equation: "Uma tabela SQL tinha 1.200 linhas. Foram inseridos 20% novos registros e apagados 40. Total final?", options: [1360, 1400, 1440, 1480], correctAnswer: 1400, type: "Computacional", explanation: "1.200 + 240 - 40 = 1.400 linhas." },
             ],
           };
         } else {
-          fallbackData = {
-            problems: [
-              { id: "fmp_adm_1", equation: "Uma equipe com 8 analistas produz 320 relatórios técnicos por mês. Qual a produtividade média por analista?", options: [30, 40, 45, 50], correctAnswer: 40, type: "Função", explanation: "320 relatórios ÷ 8 analistas = 40 relatórios por analista." },
-              { id: "fmp_adm_2", equation: "Meta de atender 1.200 estudantes; atendidos 1.440. Qual o percentual de alcance da meta na APO?", options: [110, 115, 120, 125], correctAnswer: 120, type: "Porcentagem", explanation: "(1.440 ÷ 1.200) × 100 = 120% da meta." },
-            ],
-          };
+          fallbackData = { problems: [] };
         }
       } else {
-        if (s.includes("finan") || s.includes("orçament") || s.includes("orcament") || s.includes("custo")) {
+        if (s.includes("finan") || s.includes("orcament") || s.includes("custo")) {
           fallbackData = {
             challenges: [
-              { id: "flc_fin_1", title: "Trade-off Financeiro", instruction: "Avalie a melhor decisão de alocação de recursos:", question: "Se o custo de oportunidade é 12% ao ano e um projeto garante retorno de 15% ao ano com mesmo risco, a decisão prudente é:", options: ["Aprovar o projeto, pois seu retorno supera o custo de oportunidade", "Rejeitar o projeto imediatamente sem justificativa", "Investir em ativos com taxa zero de rentabilidade", "Tomar empréstimos a 25% a.a. para financiar"], correctAnswer: "Aprovar o projeto, pois seu retorno supera o custo de oportunidade", explanation: "Quando a TIR supera o Custo de Oportunidade, o projeto agrega valor aos acionistas." },
+              { id: "flc_fin_1", title: "Trade-off Financeiro", instruction: "Avalie a melhor decisão de alocação de recursos:", question: "Se o custo de oportunidade é 12% ao ano e um projeto garante retorno de 15% ao ano com mesmo risco, a decisão prudente é:", options: ["Aprovar o projeto, pois seu retorno supera o custo de oportunidade", "Rejeitar o projeto imediatamente", "Investir com taxa zero", "Tomar empréstimo a 25% a.a."], correctAnswer: "Aprovar o projeto, pois seu retorno supera o custo de oportunidade", explanation: "Quando o retorno supera o Custo de Oportunidade, o projeto agrega valor." },
             ],
           };
-        } else if (s.includes("logíst") || s.includes("logist") || s.includes("produção") || s.includes("producao")) {
+        } else if (s.includes("informat") || s.includes("computa") || s.includes("programacao") || s.includes("web") || s.includes("algoritmo") || s.includes("banco de dados") || s.includes("rede")) {
           fallbackData = {
             challenges: [
-              { id: "flc_log_1", title: "Escolha do Modal", instruction: "Determine a rota logística mais eficiente:", question: "Para transportar 800 toneladas de carga a granel do interior ao porto com menor custo por tonelada, o modal indicado é:", options: ["Ferroviário", "Aéreo de carga", "Rodoviário por motos", "Dutos de ar comprimido"], correctAnswer: "Ferroviário", explanation: "O modal ferroviário é economicamente imbatível para grandes tonelagens e distâncias médias a longas." },
+              { id: "flc_inf_1", title: "Lógica Booleana", instruction: "Avalie a expressão condicional:", question: "Se a regra é (Nota >= 60) E (Presença >= 75%), um aluno com Nota 80 e Presença 70% está:", options: ["Reprovado por presença", "Aprovado com louvor", "Dispensado das aulas", "Com nota cancelada"], correctAnswer: "Reprovado por presença", explanation: "No operador E (AND), ambas as condições devem ser verdadeiras." },
             ],
           };
-        } else if (s.includes("informát") || s.includes("computa") || s.includes("programaç") || s.includes("web") || s.includes("sistema")) {
+        } else if (s.includes("matemat") || s.includes("calculo")) {
           fallbackData = {
             challenges: [
-              { id: "flc_inf_1", title: "Lógica Booleana", instruction: "Avalie a expressão condicional de aprovação:", question: "Se a regra é (Nota >= 60) E (Presença >= 75%), um aluno com Nota 80 e Presença 70% está:", options: ["Reprovado por presença", "Aprovado com louvor", "Dispensado das aulas", "Com nota cancelada"], correctAnswer: "Reprovado por presença", explanation: "No operador E (AND), ambas as condições devem ser satisfeitas simultaneamente." },
+              { id: "flc_mat_1", title: "Probabilidade Condicional", instruction: "Calcule no espaço amostral reduzido:", question: "Ao lançar um dado justo e obter um número par {2,4,6}, qual a chance de ser maior que 3?", options: ["2/3", "1/2", "1/3", "1/6"], correctAnswer: "2/3", explanation: "Dos 3 pares {2,4,6}, dois deles {4,6} são maiores que 3 -> 2/3." },
             ],
           };
-        } else if (s.includes("português") || s.includes("portugues") || s.includes("língua") || s.includes("redação") || s.includes("comunicação")) {
+        } else if (s.includes("fisica") || s.includes("circuito")) {
           fallbackData = {
             challenges: [
-              { id: "flc_port_1", title: "Pronomes de Tratamento", instruction: "Identifique a concordância gramaticalmente correta:", question: "Ao se dirigir a um Reitor do IFES ('Vossa Magnificência'), os pronomes possessivos devem ser flexionados em:", options: ["Terceira pessoa ('sua autoridade', 'seu parecer')", "Segunda pessoa ('vossa autoridade', 'vosso parecer')", "Primeira pessoa do plural ('nossa autoridade')", "Sem flexão gramatical"], correctAnswer: "Terceira pessoa ('sua autoridade', 'seu parecer')", explanation: "Os pronomes de tratamento se referem à 2ª pessoa do discurso, mas exigem formalmente verbos e pronomes em 3ª pessoa." },
+              { id: "flc_fis_1", title: "Circuito Residencial", instruction: "Analise a associação de lâmpadas:", question: "Por que lâmpadas residenciais são ligadas em paralelo e não em série?", options: ["Para manter tensão igual e funcionamento independente", "Para reduzir a tensão pela metade", "Para apagar todas se uma queimar", "Para zerar a corrente"], correctAnswer: "Para manter tensão igual e funcionamento independente", explanation: "Em paralelo, cada ramo recebe a tensão nominal e opera independentemente." },
             ],
           };
         } else {
-          fallbackData = {
-            challenges: [
-              { id: "flc_adm_1", title: "Cadeia de Comando", instruction: "Analise a linha hierárquica linear:", question: "Se o Diretor Geral delega para o Coordenador, e o Coordenador orienta o Técnico, quem responde formalmente pelas ações do Técnico?", options: ["O Coordenador direto do setor", "Apenas o Diretor Geral", "O fornecedor externo", "Ninguém formalmente"], correctAnswer: "O Coordenador direto do setor", explanation: "Na hierarquia linear de Fayol, a autoridade e responsabilidade fluem diretamente pelo supervisor imediato." },
-            ],
-          };
+          fallbackData = { challenges: [] };
         }
       }
 
@@ -1337,10 +1720,10 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
     } catch (err: any) {
       console.warn("[API /games/generate-challenges] Erro:", err?.message || err);
       return res.json({
-        success: true,
-        source: "safe_emergency",
+        success: false,
+        source: "error",
         gameType: req.body?.gameType || "memory_pairs",
-        data: { pairs: [{ id: "p1", termA: "Estudo", termB: "Dedicação acadêmica", hint: "IFES" }] },
+        data: {},
       });
     }
   });
@@ -1383,7 +1766,7 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
 
   // REAL ONLINE USERS TRACKER: Heartbeat & Active Clients Endpoint
   app.post("/api/heartbeat", (req, res) => {
-    const { clientId, userName, level, matricula, courseId, courseName, campus } = req.body;
+    const { clientId, userName, level, avatar, matricula, courseId, courseName, campus } = req.body;
     
     // Ignore heartbeat if no real user name is provided
     if (!userName || userName.trim() === "" || userName.trim() === "Estudante") {
@@ -1408,11 +1791,14 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
       }
     }
 
+    const safeAvatar = typeof avatar === "string" && avatar.length <= 160000 ? avatar : undefined;
+
     activeClientsMap.set(id, {
       id,
       name: cleanName,
       level: level || 1,
       lastSeen: Date.now(),
+      avatar: safeAvatar,
       matricula: matricula || "IFES-Estudante",
       courseId,
       courseName,
@@ -1432,6 +1818,7 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
         id: c.id,
         name: c.name,
         level: c.level,
+        avatar: c.avatar,
         matricula: c.matricula,
         courseId: c.courseId,
         courseName: c.courseName,
@@ -1588,11 +1975,33 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
   });
 
   app.get("/api/games/leaderboard", (req, res) => {
-    const { gameId } = req.query;
+    const { gameId, category } = req.query;
     let list: ServerPlayerRank[] = Array.from(gamesLeaderboardMap.values());
+
+    if (category === "weekly") {
+      const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      list = list.filter((r) => r.updatedAt >= weekAgo);
+    }
 
     if (gameId && gameId !== "all") {
       list = list.filter((r) => r.gameId === gameId);
+    } else {
+      // Agrega pontuações por usuário para evitar duplicatas no ranking geral
+      const aggregated = new Map<string, ServerPlayerRank>();
+      for (const entry of list) {
+        const existing = aggregated.get(entry.userId);
+        if (!existing) {
+          aggregated.set(entry.userId, { ...entry, gameId: "all" });
+        } else {
+          aggregated.set(entry.userId, {
+            ...existing,
+            score: existing.score + entry.score,
+            level: Math.max(existing.level, entry.level),
+            updatedAt: Math.max(existing.updatedAt, entry.updatedAt),
+          });
+        }
+      }
+      list = Array.from(aggregated.values());
     }
 
     // Ordenar decrescente por score
@@ -1630,6 +2039,29 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
       history,
       totalMatches: history.length,
     });
+  });
+
+  app.post("/api/games/generate-style", async (req, res) => {
+    try {
+      const { subjectFocus = "Disciplina IFES", styleArchetype = "Desafio Evolutivo", minLevel = 34 } = req.body || {};
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.json({ success: false, reason: "GEMINI_API_KEY_MISSING" });
+      }
+      const prompt = `Crie um nome criativo e curto (máx 48 chars), um subtítulo empolgante (máx 110 chars) e uma descrição concisa (máx 220 chars) em português do Brasil para um novo estilo de minigame educativo de nível ${minLevel} no estilo "${styleArchetype}" focado na matéria "${subjectFocus}". Retorne JSON estrito: {"title":"...","tagline":"...","description":"..."}.`;
+      const parsed = await generateJsonWithGeminiFallback(ai, prompt, 6000, 0.5, "generate_game_style");
+      if (parsed?.title && parsed?.tagline) {
+        return res.json({
+          success: true,
+          title: parsed.title,
+          tagline: parsed.tagline,
+          description: parsed.description,
+        });
+      }
+      return res.json({ success: false });
+    } catch {
+      return res.json({ success: false });
+    }
   });
 
 
@@ -2053,8 +2485,8 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
 
     const ai = getGeminiClient();
     const candidateModels = [
-      "gemini-2.5-flash",
-      "gemini-flash-latest",
+      "gemini-3.1-flash-lite",
+      "gemini-4-hydrogen",
     ];
 
     let streamSucceeded = false;
@@ -2069,7 +2501,6 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
             contents,
             config: {
               systemInstruction,
-              temperature: 0.3,
             },
           });
 
@@ -2160,8 +2591,8 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
 
       const ai = getGeminiClient();
       const candidateModels = [
-        "gemini-2.5-flash",
-        "gemini-flash-latest",
+        "gemini-3.1-flash-lite",
+        "gemini-4-hydrogen",
       ];
 
       let replyText = "";
@@ -2174,7 +2605,6 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
               contents,
               config: {
                 systemInstruction,
-                temperature: 0.3,
               },
             });
 
@@ -2265,7 +2695,7 @@ Avalie com precisão e fundamentação pedagógica:
 6. Calcule o XP ganho (entre 10 e 50 proporcional).`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-flash-lite-latest",
+        model: "gemini-3.1-flash-lite",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -2383,7 +2813,7 @@ REQUISITOS OBRIGATÓRIOS (EM PORTUGUÊS PT-BR):
 
       try {
         const response = await ai.models.generateContent({
-          model: "gemini-flash-lite-latest",
+          model: "gemini-3.1-flash-lite",
           contents: { parts },
           config: {
             responseMimeType: "application/json",
@@ -4374,11 +4804,10 @@ Retorne APENAS um JSON válido no formato:
 }`;
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
+            model: "gemini-3.1-flash-lite",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
-              temperature: 0.2,
             },
           });
 
@@ -4496,11 +4925,10 @@ Retorne APENAS um JSON válido no formato:
 }`;
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
+            model: "gemini-3.1-flash-lite",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
-              temperature: 0.2,
             },
           });
 
@@ -4599,11 +5027,10 @@ Retorne APENAS um JSON estritamente válido no formato:
 }`;
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
+            model: "gemini-3.1-flash-lite",
             contents: prompt,
             config: {
               responseMimeType: "application/json",
-              temperature: 0.2,
             },
           });
 
@@ -4777,12 +5204,11 @@ Retorne ESTRITAMENTE um JSON no seguinte schema:
           contentParts.push({ text: "Analise o material acadêmico acima e gere a estrutura completa de disciplinas e módulos de estudo do IFES." });
 
           const geminiRes = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
+            model: "gemini-3.1-flash-lite",
             contents: contentParts,
             config: {
               systemInstruction: systemPrompt,
               responseMimeType: "application/json",
-              temperature: 0.2,
             },
           });
 

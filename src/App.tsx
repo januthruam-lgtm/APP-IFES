@@ -231,6 +231,8 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<TabId>("dashboard");
   const [canonicalTab, setCanonicalTab] = useState<CanonicalTabId>("inicio");
   const [canonicalSubView, setCanonicalSubView] = useState<string | undefined>(undefined);
+  const [gameInitialCourse, setGameInitialCourse] = useState<string | undefined>(undefined);
+  const [gameInitialTopic, setGameInitialTopic] = useState<string | undefined>(undefined);
   const [modoFoco, setModoFoco] = useState<boolean>(() => {
     try {
       return localStorage.getItem("brain_studio_modo_foco") === "true";
@@ -238,6 +240,13 @@ export default function App() {
       return false;
     }
   });
+
+  const handlePracticeCourseInGames = useCallback((courseName: string, topic?: string) => {
+    setGameInitialCourse(courseName);
+    setGameInitialTopic(topic);
+    setCanonicalTab("games");
+    setCanonicalSubView(undefined);
+  }, []);
 
   const handleToggleModoFoco = (ativo: boolean) => {
     setModoFoco(ativo);
@@ -1259,6 +1268,7 @@ export default function App() {
               return {
                 ...prev,
                 ...remoteProfile,
+                avatar: remoteProfile.avatar ? remoteProfile.avatar : (prev.avatar || undefined),
                 ifesAccount: remoteProfile.ifesAccount || prev.ifesAccount,
                 pet: mergedPet,
               };
@@ -1283,7 +1293,8 @@ export default function App() {
               id: fbUser.uid,
               uid: fbUser.uid,
               email: fbUser.email || prev.email,
-              name: fbUser.displayName || remoteProfile.name || prev.name,
+              name: remoteProfile.name || fbUser.displayName || prev.name,
+              avatar: remoteProfile.avatar !== undefined ? (remoteProfile.avatar || undefined) : (prev.avatar || fbUser.photoURL || undefined),
             }));
           } else {
             setUser((prev) => ({
@@ -1292,6 +1303,7 @@ export default function App() {
               uid: fbUser.uid,
               email: fbUser.email || prev.email,
               name: fbUser.displayName || prev.name,
+              avatar: prev.avatar || fbUser.photoURL || undefined,
             }));
           }
           setIsAuthOpen(false);
@@ -1650,6 +1662,7 @@ export default function App() {
               onNavigateToTab={handleNavigate}
               onUpdateIfesAccount={handleUpdateIfesAccount}
               onUpdateCourses={handleUpdateCourses}
+              onPracticeCourse={handlePracticeCourseInGames}
             />
           </ScreenErrorBoundary>
         )}
@@ -1687,6 +1700,8 @@ export default function App() {
             <GamesHub
               user={user}
               initialSubView={canonicalSubView}
+              initialCourse={gameInitialCourse}
+              initialTopic={gameInitialTopic}
               onRewardCoins={handleRewardCoins}
               onRewardXp={handleRewardXp}
               onConsumeEnergy={handleConsumeEnergy}

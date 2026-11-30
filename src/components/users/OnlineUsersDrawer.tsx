@@ -8,10 +8,12 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { UserProfile } from "../../types";
+import { UserAvatar } from "../ui/UserAvatar";
 
 export interface RealOnlineUser {
   id: string;
   name: string;
+  avatar?: string;
   level?: number;
   matricula?: string;
   campus?: string;
@@ -160,12 +162,13 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
                   className="p-3.5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-bg)]/60 hover:bg-[var(--app-card-secondary)] transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative shrink-0">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-700 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                        {member.name ? member.name[0].toUpperCase() : "U"}
-                      </div>
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[var(--app-card)]" />
-                    </div>
+                    <UserAvatar
+                      avatarUrl={isSelf ? (member.avatar || currentUser.avatar) : member.avatar}
+                      name={member.name}
+                      size="sm"
+                      shape="rounded"
+                      isOnline
+                    />
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">

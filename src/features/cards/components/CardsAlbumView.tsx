@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Sparkles,
   Layers,
@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { CardAlbumCollection, CardDefinition, CardPackType, UserCardInventory } from "../types";
-import { COLLECTIONS_DATA, CARDS_MAP } from "../data/cardsData";
 import { CARD_PACKS_CONFIG } from "../data/packsData";
 import {
   claimAlbumCompletion,
@@ -22,12 +21,18 @@ import {
   openCardPack,
   recycleDuplicateCard,
 } from "../services/cardService";
+import {
+  ensureDynamicAlbumsEvolution,
+  getAllCardAlbums,
+  getAllCardsList,
+} from "../services/dynamicAlbumsGenerator";
 import { CardItem } from "./CardItem";
 import { CardDetailModal } from "./CardDetailModal";
 import { CardPackOpenerModal } from "./CardPackOpenerModal";
 import { addChestToVault, loadUserChests } from "../../chests/services/chestService";
 
 interface CardsAlbumViewProps {
+  userUid?: string;
   userCoins: number;
   userLevel: number;
   inventory: UserCardInventory;
@@ -39,6 +44,7 @@ interface CardsAlbumViewProps {
 }
 
 export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
+  userUid = "local_user",
   userCoins,
   userLevel,
   inventory,
@@ -48,11 +54,15 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
   onRewardXp,
   onOpenTradingMarket,
 }) => {
+  const allAlbums = getAllCardAlbums(userUid, inventory);
+  const allCards = getAllCardsList(userUid, inventory);
+
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>(
-    COLLECTIONS_DATA[0].id
+    allAlbums[0]?.id || "grandes_cientistas"
   );
   const [selectedCardForDetail, setSelectedCardForDetail] = useState<CardDefinition | null>(null);
   const [isPackStoreOpen, setIsPackStoreOpen] = useState(false);
+  const [albumNotice, setAlbumNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Estados de abertura de pacote
   const [packOpenerOpen, setPackOpenerOpen] = useState(false);
@@ -60,15 +70,28 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
   const [currentPackDef, setCurrentPackDef] = useState<any>(null);
   const [pendingInventory, setPendingInventory] = useState<UserCardInventory | null>(null);
 
+  // Garante que novos álbuns evolutivos sejam gerados automaticamente conforme conquistas/nível
+  useEffect(() => {
+    const evo = ensureDynamicAlbumsEvolution(userUid, userLevel, inventory);
+    if (evo.newlyGeneratedAlbums.length > 0) {
+      onUpdateInventory(evo.updatedInventory);
+      const firstNew = evo.newlyGeneratedAlbums[0];
+      setAlbumNotice({
+        type: "success",
+        text: `✨ Novo álbum gerado automaticamente: "${firstNew.name}" (Desbloqueia no Nível ${firstNew.unlockLevel})!`,
+      });
+    }
+  }, [userUid, userLevel, inventory.completedCollections.length, Object.keys(inventory.cards).length]);
+
   const selectedCollection =
-    COLLECTIONS_DATA.find((c) => c.id === selectedCollectionId) || COLLECTIONS_DATA[0];
+    allAlbums.find((c) => c.id === selectedCollectionId) || allAlbums[0];
 
   // Estatísticas globais do álbum
-  const totalCardsInGame = 90;
+  const totalCardsInGame = Math.max(1, allCards.length);
   const ownedCardsCount = Object.keys(inventory.cards).filter(
     (k) => (inventory.cards[k] || 0) > 0
   ).length;
-  const globalProgress = Math.round((ownedCardsCount / totalCardsInGame) * 100);
+  const globalProgress = Math.min(100, Math.round((ownedCardsCount / totalCardsInGame) * 100));
 
   // Estatísticas da coleção atual
   const collectionOwnedCount = selectedCollection.cards.filter(
@@ -84,13 +107,16 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
 
     if (packDef.canBuyWithCoins && packDef.costCoins > 0) {
       if (userCoins < packDef.costCoins) {
-        alert(`Saldo insuficiente! Você precisa de ${packDef.costCoins} IF Coins.`);
+        setAlbumNotice({
+          type: "error",
+          text: `Saldo insuficiente! Você precisa de ${packDef.costCoins} IF Coins para abrir ${packDef.name}.`,
+        });
         return;
       }
       onConsumeCoins(packDef.costCoins, "loja", `Compra de Pacote: ${packDef.name}`, packType);
     }
 
-    const { drops, updatedInventory } = openCardPack(packType, inventory);
+    const { drops, updatedInventory } = openCardPack(packType, inventory, userUid, userLevel);
     setCurrentPackDrops(drops);
     setCurrentPackDef(packDef);
     setPendingInventory(updatedInventory);
@@ -100,20 +126,35 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
 
   const handleCollectPackDrops = () => {
     if (pendingInventory) {
-      onUpdateInventory(pendingInventory);
+      const evo = ensureDynamicAlbumsEvolution(userUid, userLevel, pendingInventory);
+      onUpdateInventory(evo.updatedInventory);
+      if (evo.newlyGeneratedAlbums.length > 0) {
+        setAlbumNotice({
+          type: "success",
+          text: `✨ Novo álbum gerado: "${evo.newlyGeneratedAlbums[0].name}" (Nível ${evo.newlyGeneratedAlbums[0].unlockLevel})!`,
+        });
+      }
       setPendingInventory(null);
     }
   };
 
   // Reivindicar Recompensa de Conclusão do Álbum
   const handleClaimReward = () => {
-    const res = claimAlbumCompletion(selectedCollection.id, inventory);
+    const res = claimAlbumCompletion(selectedCollection.id, inventory, userUid, userLevel);
     if (res.success && res.reward) {
       onUpdateInventory(res.updatedInventory);
       onRewardCoins(res.reward.coins);
       onRewardXp(res.reward.xp);
       if (res.reward.chestType) {
         addChestToVault(res.reward.chestType, loadUserChests());
+      }
+
+      if (res.newlyGeneratedAlbums.length > 0) {
+        const nextAlb = res.newlyGeneratedAlbums[0];
+        setAlbumNotice({
+          type: "success",
+          text: `🎉 Álbum concluído! Novo álbum gerado para níveis superiores: "${nextAlb.name}" (Nível ${nextAlb.unlockLevel})!`,
+        });
       }
 
       try {
@@ -129,7 +170,7 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
 
   // Reciclar repetida
   const handleRecycle = (cardId: string) => {
-    const res = recycleDuplicateCard(cardId, inventory);
+    const res = recycleDuplicateCard(cardId, inventory, userUid);
     if (res.success) {
       onUpdateInventory(res.updatedInventory);
       setSelectedCardForDetail(null);
@@ -138,7 +179,7 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
 
   // Forjar carta faltante
   const handleCraft = (cardId: string) => {
-    const res = craftMissingCard(cardId, inventory);
+    const res = craftMissingCard(cardId, inventory, userUid);
     if (res.success) {
       onUpdateInventory(res.updatedInventory);
       setSelectedCardForDetail(null);
@@ -150,12 +191,31 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
         });
       } catch {}
     } else {
-      alert(res.message);
+      setAlbumNotice({ type: "error", text: res.message });
     }
   };
 
   return (
     <div className="space-y-6">
+      {albumNotice && (
+        <div
+          className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs font-bold ${
+            albumNotice.type === "success"
+              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+              : "bg-rose-500/15 border-rose-500/40 text-rose-300"
+          }`}
+        >
+          <span>{albumNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setAlbumNotice(null)}
+            className="text-[11px] opacity-75 hover:opacity-100 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* HUD SUPERIOR: RESUMO DO ÁLBUM & BOTÕES RÁPIDOS */}
       <div className="p-4 sm:p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-4 w-full md:w-auto">
@@ -170,7 +230,7 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              {ownedCardsCount} de {totalCardsInGame} cartas conquistadas • {inventory.completedCollections.length} de 10 álbuns finalizados
+              {ownedCardsCount} de {totalCardsInGame} cartas conquistadas • {inventory.completedCollections.length} de {allAlbums.length} álbuns finalizados
             </p>
           </div>
         </div>
@@ -202,10 +262,10 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
         </div>
       </div>
 
-      {/* SELETOR CARROSSEL DAS 10 COLEÇÕES */}
+      {/* SELETOR CARROSSEL DAS COLEÇÕES (ESTÁTICAS + GERADAS AUTOMATICAMENTE) */}
       <div className="overflow-x-auto pb-2 scrollbar-none">
         <div className="flex items-center gap-2.5 min-w-max">
-          {COLLECTIONS_DATA.map((col, idx) => {
+          {allAlbums.map((col) => {
             const isSelected = col.id === selectedCollection.id;
             const isCompleted = inventory.completedCollections.includes(col.id);
             const count = col.cards.filter((c) => (inventory.cards[c.id] || 0) > 0).length;
@@ -215,7 +275,7 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
               <button
                 key={col.id}
                 onClick={() => setSelectedCollectionId(col.id)}
-                className={`px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all ${
+                className={`px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
                   isSelected
                     ? "bg-white text-slate-950 shadow-lg scale-105"
                     : isLocked
@@ -225,6 +285,15 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
               >
                 <span className="text-base">{col.icon}</span>
                 <span>{col.name}</span>
+                {col.isDynamic && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      isSelected ? "bg-purple-600 text-white" : "bg-purple-500/20 text-purple-300"
+                    }`}
+                  >
+                    Novo
+                  </span>
+                )}
 
                 {isCompleted ? (
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500/20" />
@@ -252,10 +321,15 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
         className={`p-6 rounded-3xl bg-gradient-to-r ${selectedCollection.bannerGradient} text-white shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6`}
       >
         <div className="z-10 text-center md:text-left">
-          <div className="flex items-center justify-center md:justify-start gap-2 text-xs font-black uppercase tracking-wider text-amber-200 mb-1">
+          <div className="flex items-center justify-center md:justify-start gap-2 text-xs font-black uppercase tracking-wider text-amber-200 mb-1 flex-wrap">
             <span>{selectedCollection.category}</span>
             <span>•</span>
             <span>{collectionOwnedCount} de {selectedCollection.totalCards} Cartas</span>
+            {selectedCollection.isDynamic && (
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-black">
+                ✨ Álbum Evolutivo • Nível {selectedCollection.unlockLevel}+
+              </span>
+            )}
           </div>
           <h3 className="text-2xl sm:text-3xl font-black drop-shadow-md">
             {selectedCollection.name}
@@ -263,6 +337,11 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
           <p className="text-xs sm:text-sm text-white/90 max-w-xl mt-1">
             {selectedCollection.description}
           </p>
+          {selectedCollection.generatedReason && (
+            <p className="text-[11px] text-amber-200 font-semibold mt-1.5">
+              {selectedCollection.generatedReason}
+            </p>
+          )}
         </div>
 
         {/* Bloco de Recompensa da Coleção */}

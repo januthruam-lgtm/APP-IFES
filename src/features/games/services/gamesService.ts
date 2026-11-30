@@ -10,9 +10,16 @@ import {
 } from "../types";
 import { movimentarMoedas } from "../../economia/services/extratoService";
 import { creditCoins, creditXp } from "../../gamificacao/economyService";
+import {
+  ensureDynamicGamesEvolution,
+  getAllMinigamesConfig,
+  loadDynamicGames,
+  saveDynamicGames,
+} from "./dynamicGamesGenerator";
 
 const STORAGE_GAMES_PROFILE_KEY = "brain_games_profile_v2";
 const STORAGE_SESSION_TOKEN_KEY = "brain_games_active_session";
+const memoryGamesProfileMap = new Map<string, UserGamesProfile>();
 
 export const INITIAL_ACHIEVEMENTS: GameAchievement[] = [
   {
@@ -184,72 +191,97 @@ export const INITIAL_MISSIONS: GameMission[] = [
   },
 ];
 
-export function getUnlockedGamesForLevel(userLevel: number): MinigameId[] {
-  return MINIGAMES_CONFIG.filter((game) => userLevel >= game.minLevel).map((g) => g.id);
+export function getUnlockedGamesForLevel(userLevel: number, userId: string = "local_user"): MinigameId[] {
+  return getAllMinigamesConfig(userId)
+    .filter((game) => userLevel >= game.minLevel)
+    .map((g) => g.id);
 }
 
-export function isGameUnlocked(gameId: MinigameId, userLevel: number): boolean {
-  const game = MINIGAMES_CONFIG.find((g) => g.id === gameId);
+export function isGameUnlocked(gameId: MinigameId, userLevel: number, userId: string = "local_user"): boolean {
+  const game = getAllMinigamesConfig(userId).find((g) => g.id === gameId);
   if (!game) return false;
   return userLevel >= game.minLevel;
 }
 
-export function getNextGameToUnlock(userLevel: number): MinigameDefinition | null {
-  const locked = MINIGAMES_CONFIG.filter((g) => g.minLevel > userLevel);
+export function getNextGameToUnlock(userLevel: number, userId: string = "local_user"): MinigameDefinition | null {
+  const locked = getAllMinigamesConfig(userId).filter((g) => g.minLevel > userLevel);
   if (locked.length === 0) return null;
   return locked.sort((a, b) => a.minLevel - b.minLevel)[0];
 }
 
-export function loadUserGamesProfile(userId: string, currentLevel: number): UserGamesProfile {
+export function loadUserGamesProfile(userId: string, currentLevel?: number): UserGamesProfile {
   const todayStr = new Date().toISOString().split("T")[0];
-  try {
-    const raw = localStorage.getItem(`${STORAGE_GAMES_PROFILE_KEY}_${userId}`);
-    if (raw) {
-      const parsed: UserGamesProfile = JSON.parse(raw);
-      // Reset daily rewards if day changed
-      if (parsed.lastDailyResetDate !== todayStr) {
-        parsed.dailyCoinsEarnedToday = 0;
-        parsed.lastDailyResetDate = todayStr;
+  let profile: UserGamesProfile | null = null;
+
+  if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(`${STORAGE_GAMES_PROFILE_KEY}_${userId}`);
+      if (raw) {
+        profile = JSON.parse(raw) as UserGamesProfile;
       }
-      parsed.level = currentLevel;
-      parsed.unlockedGames = getUnlockedGamesForLevel(currentLevel);
-      return parsed;
+    } catch (err) {
+      console.warn("Aviso ao carregar perfil de jogos:", err);
     }
-  } catch (err) {
-    console.warn("Aviso ao carregar perfil de jogos:", err);
+  } else {
+    profile = memoryGamesProfileMap.get(userId) || null;
   }
 
-  // Novo perfil padrão
-  return {
-    userId,
-    userName: "Estudante IFES",
-    level: currentLevel,
-    xp: 0,
-    coins: 250,
-    totalMatches: 0,
-    unlockedGames: getUnlockedGamesForLevel(currentLevel),
-    personalBests: {
-      quiz_battle: 0,
-      memory_cards: 0,
-      word_master: 0,
-      math_rush: 0,
-      brain_challenge: 0,
-      code_breaker: 0,
-      eco_challenge: 0,
-      business_tycoon: 0,
-    },
-    dailyCoinsEarnedToday: 0,
-    dailyCoinLimit: 400, // Limite diário equilibrado para evitar farm infinito
-    lastDailyResetDate: todayStr,
-    history: [],
-    activeMissions: INITIAL_MISSIONS,
-    achievements: INITIAL_ACHIEVEMENTS,
-  };
+  const resolvedLevel = typeof currentLevel === "number" ? currentLevel : profile?.level || 1;
+
+  if (profile) {
+    if (profile.lastDailyResetDate !== todayStr) {
+      profile.dailyCoinsEarnedToday = 0;
+      profile.lastDailyResetDate = todayStr;
+    }
+    profile.level = resolvedLevel;
+    if (Array.isArray(profile.dynamicGames) && profile.dynamicGames.length > 0) {
+      const mergedDyn = [...loadDynamicGames(userId), ...profile.dynamicGames];
+      saveDynamicGames(userId, mergedDyn);
+    }
+  } else {
+    profile = {
+      userId,
+      userName: "Estudante IFES",
+      level: resolvedLevel,
+      xp: 0,
+      coins: 250,
+      totalMatches: 0,
+      unlockedGames: [],
+      personalBests: {
+        quiz_battle: 0,
+        memory_cards: 0,
+        word_master: 0,
+        math_rush: 0,
+        brain_challenge: 0,
+        code_breaker: 0,
+        eco_challenge: 0,
+        business_tycoon: 0,
+      },
+      dailyCoinsEarnedToday: 0,
+      dailyCoinLimit: 400,
+      lastDailyResetDate: todayStr,
+      history: [],
+      activeMissions: INITIAL_MISSIONS,
+      achievements: INITIAL_ACHIEVEMENTS,
+      dynamicGames: [],
+    };
+  }
+
+  const evolution = ensureDynamicGamesEvolution(userId, resolvedLevel, profile);
+  profile.dynamicGames = evolution.allGames.filter((g) => g.isDynamic);
+  profile.unlockedGames = evolution.allGames
+    .filter((g) => resolvedLevel >= g.minLevel)
+    .map((g) => g.id);
+
+  memoryGamesProfileMap.set(userId, profile);
+  return profile;
 }
 
 export function saveUserGamesProfile(profile: UserGamesProfile) {
+  memoryGamesProfileMap.set(profile.userId, profile);
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
   try {
-    localStorage.setItem(
+    window.localStorage.setItem(
       `${STORAGE_GAMES_PROFILE_KEY}_${profile.userId}`,
       JSON.stringify(profile)
     );
@@ -312,23 +344,28 @@ export async function completeGameSession(
   unlockedAchievements: GameAchievement[];
   completedMissions: GameMission[];
   dailyLimitReached: boolean;
+  newlyGeneratedGames: MinigameDefinition[];
 }> {
   let sessionData: ActiveSession | null = null;
-  try {
-    const raw = sessionStorage.getItem(STORAGE_SESSION_TOKEN_KEY);
-    if (raw) sessionData = JSON.parse(raw);
-  } catch {}
+  if (typeof window !== "undefined" && typeof window.sessionStorage !== "undefined") {
+    try {
+      const raw = window.sessionStorage.getItem(STORAGE_SESSION_TOKEN_KEY);
+      if (raw) sessionData = JSON.parse(raw);
+    } catch {}
+  }
 
   const now = Date.now();
   const startTime = sessionData?.startTime || now - 60000;
   const durationSeconds = Math.max(5, Math.round((now - startTime) / 1000));
 
   // Anti-Cheat: Cálculo balanceado de moedas e XP no servidor/cliente
-  const gameDef = MINIGAMES_CONFIG.find((g) => g.id === payload.gameId);
-  const baseCoins = Math.min(60, Math.floor(payload.score / 15));
-  const baseBonus = (payload.highestStreak && payload.highestStreak > 3) ? 10 : 0;
-  let rawCoins = Math.max(5, baseCoins + baseBonus);
-  let rawXp = Math.max(10, Math.floor(payload.score / 8) + 15);
+  const allGames = getAllMinigamesConfig(userId);
+  const gameDef = allGames.find((g) => g.id === payload.gameId);
+  const dynamicBonus = gameDef?.isDynamic ? Math.min(1.5, gameDef.dynamicConfig?.scoreMultiplier || 1.2) : 1;
+  const baseCoins = Math.min(60, Math.floor((payload.score / 15) * dynamicBonus));
+  const baseBonus = payload.highestStreak && payload.highestStreak > 3 ? 10 : 0;
+  const rawCoins = Math.max(5, baseCoins + baseBonus);
+  const rawXp = Math.max(10, Math.floor((payload.score / 8) * dynamicBonus) + 15);
 
   const profile = loadUserGamesProfile(userId, userLevel);
 
@@ -433,23 +470,33 @@ export async function completeGameSession(
     return ach;
   });
 
-  saveUserGamesProfile(profile);
-  sessionStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
+  // Avalia evolução automática de novos estilos de game ao conquistar este jogo
+  const evolution = ensureDynamicGamesEvolution(userId, userLevel, profile);
+  profile.dynamicGames = evolution.allGames.filter((g) => g.isDynamic);
+  profile.unlockedGames = evolution.allGames.filter((g) => userLevel >= g.minLevel).map((g) => g.id);
 
-  // Credita na carteira oficial do app e registra no livro-razão (extrato)
+  saveUserGamesProfile(profile);
+  if (typeof window !== "undefined" && typeof window.sessionStorage !== "undefined") {
+    try {
+      window.sessionStorage.removeItem(STORAGE_SESSION_TOKEN_KEY);
+    } catch {}
+  }
+
+  // Credita na carteira oficial do app e registra no livro-razão (extrato sem duplicidade)
   if (coinsAwarded > 0) {
     if (onRewardCoins) {
       setTimeout(() => onRewardCoins(coinsAwarded), 0);
+    } else {
+      movimentarMoedas(
+        userId,
+        coinsAwarded,
+        "games",
+        match.id,
+        `games_${match.id}`,
+        `Recompensa: ${gameDef?.title} (${payload.score} pts)`
+      ).catch(() => {});
     }
     creditCoins(userId, coinsAwarded, `Minigame: ${gameDef?.title || payload.gameId}`).catch(() => {});
-    movimentarMoedas(
-      userId,
-      coinsAwarded,
-      "games",
-      match.id,
-      `games_${match.id}`,
-      `Recompensa: ${gameDef?.title} (${payload.score} pts)`
-    ).catch(() => {});
   }
 
   if (xpAwarded > 0) {
@@ -460,15 +507,17 @@ export async function completeGameSession(
   }
 
   // Notifica o backend com registro seguro da partida e ranking
-  fetch("/api/games/session/complete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      match,
-      coinsAwarded,
-      xpAwarded,
-    }),
-  }).catch(() => {});
+  if (typeof fetch === "function") {
+    fetch("/api/games/session/complete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        match,
+        coinsAwarded,
+        xpAwarded,
+      }),
+    }).catch(() => {});
+  }
 
   return {
     success: true,
@@ -478,6 +527,7 @@ export async function completeGameSession(
     unlockedAchievements: newlyUnlockedAchievements,
     completedMissions,
     dailyLimitReached,
+    newlyGeneratedGames: evolution.newlyGenerated,
   };
 }
 
@@ -487,7 +537,7 @@ export async function claimMissionReward(
   onRewardCoins?: (amount: number) => void,
   onRewardXp?: (amount: number) => void
 ): Promise<{ coins: number; xp: number } | null> {
-  const profile = loadUserGamesProfile(userId, 1);
+  const profile = loadUserGamesProfile(userId);
   const mission = profile.activeMissions.find((m) => m.id === missionId && m.status === "completed");
   if (!mission) return null;
 
@@ -496,18 +546,21 @@ export async function claimMissionReward(
   profile.xp += mission.rewardXp;
   saveUserGamesProfile(profile);
 
-  if (onRewardCoins) onRewardCoins(mission.rewardCoins);
+  if (onRewardCoins) {
+    onRewardCoins(mission.rewardCoins);
+  } else {
+    movimentarMoedas(
+      userId,
+      mission.rewardCoins,
+      "missao",
+      mission.id,
+      `mission_${mission.id}`,
+      `Missão Concluída: ${mission.title}`
+    ).catch(() => {});
+  }
   if (onRewardXp) onRewardXp(mission.rewardXp);
 
   creditCoins(userId, mission.rewardCoins, `Missão: ${mission.title}`).catch(() => {});
-  movimentarMoedas(
-    userId,
-    mission.rewardCoins,
-    "missao",
-    mission.id,
-    `mission_${mission.id}`,
-    `Missão Concluída: ${mission.title}`
-  ).catch(() => {});
   creditXp(userId, mission.rewardXp, `Missão: ${mission.title}`).catch(() => {});
 
   fetch("/api/games/missions/claim", {
@@ -525,26 +578,31 @@ export async function claimAchievementReward(
   onRewardCoins?: (amount: number) => void,
   onRewardXp?: (amount: number) => void
 ): Promise<{ coins: number; xp: number } | null> {
-  const profile = loadUserGamesProfile(userId, 1);
-  const ach = profile.achievements.find((a) => a.id === achievementId && a.isUnlocked);
+  const profile = loadUserGamesProfile(userId);
+  const ach = profile.achievements.find((a) => a.id === achievementId && a.isUnlocked && !a.isClaimed);
   if (!ach) return null;
 
+  ach.isClaimed = true;
+  ach.claimedAt = new Date().toISOString();
   profile.coins += ach.rewardCoins;
   profile.xp += ach.rewardXp;
   saveUserGamesProfile(profile);
 
-  if (onRewardCoins) onRewardCoins(ach.rewardCoins);
+  if (onRewardCoins) {
+    onRewardCoins(ach.rewardCoins);
+  } else {
+    movimentarMoedas(
+      userId,
+      ach.rewardCoins,
+      "games",
+      ach.id,
+      `ach_${ach.id}`,
+      `Conquista Desbloqueada: ${ach.title}`
+    ).catch(() => {});
+  }
   if (onRewardXp) onRewardXp(ach.rewardXp);
 
   creditCoins(userId, ach.rewardCoins, `Conquista: ${ach.title}`).catch(() => {});
-  movimentarMoedas(
-    userId,
-    ach.rewardCoins,
-    "games",
-    ach.id,
-    `ach_${ach.id}`,
-    `Conquista Desbloqueada: ${ach.title}`
-  ).catch(() => {});
   creditXp(userId, ach.rewardXp, `Conquista: ${ach.title}`).catch(() => {});
 
   return { coins: ach.rewardCoins, xp: ach.rewardXp };

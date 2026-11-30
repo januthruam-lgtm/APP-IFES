@@ -39,6 +39,7 @@ import { Snackbar } from "./Snackbar";
 import { LanguageSelector } from "../LanguageSelector";
 import { NativeAppButton } from "../NativeAppButton";
 import { Pet3DView } from "../pet3d/Pet3DView";
+import { UserAvatar } from "./UserAvatar";
 import { UserProfile, CustomThemeColors } from "../../types";
 import { calculateLevelFromXp } from "../../features/progression/levelSystem";
 
@@ -403,9 +404,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[var(--app-primary)] text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
-                  {user.name ? user.name.slice(0, 1).toUpperCase() : "IF"}
-                </div>
+                <UserAvatar user={user} size="sm" shape="rounded" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-black text-[var(--app-text)] block truncate leading-tight group-hover:text-[var(--app-primary)] transition">
@@ -714,6 +713,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenSettings={onOpenSettings}
           onOpenAvaConnect={onOpenAvaConnect}
           isAvaConnected={Boolean(user.ifesAccount?.connected)}
+          user={user}
+          onOpenProfile={() => onTabChange("perfil")}
         />
 
         {/* Viewport de Conteúdo com Scroll Próprio */}
@@ -729,6 +730,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         <TabBar
           currentTab={currentTab}
           onTabChange={onTabChange}
+          userAvatar={user.avatar}
+          userName={user.name}
         />
       </div>
 

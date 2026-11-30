@@ -177,6 +177,8 @@
       "properties": {
         "email": { "type": "string" },
         "name": { "type": "string" },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "avatar": { "type": "string", "maxLength": 160000 },
         "xp": { "type": "number" },
         "coins": { "type": "number" },
         "level": { "type": "number" },
@@ -216,19 +218,21 @@
         "uid": { "type": "string" },
         "totalPartidas": { "type": "number" },
         "recordes": { "type": "object" },
+        "dynamicGames": { "type": "array" },
         "atualizadoEm": { "type": "number" }
       },
       "required": ["uid", "totalPartidas", "atualizadoEm"]
     },
     "ColecaoUsuario": {
       "title": "ColecaoUsuario",
-      "description": "Inventário de cartas, repetidas e fragmentos estelares do aluno",
+      "description": "Inventário de cartas, repetidas, fragmentos estelares e álbuns dinâmicos do aluno",
       "type": "object",
       "properties": {
         "uid": { "type": "string" },
         "cards": { "type": "object" },
         "starShards": { "type": "number" },
         "completedCollections": { "type": "array" },
+        "dynamicAlbums": { "type": "array" },
         "totalPacksOpened": { "type": "number" },
         "updatedAt": { "type": "number" }
       }
@@ -284,6 +288,27 @@
         "seasonXp": { "type": "number" },
         "claimedTiers": { "type": "array" }
       }
+    },
+    "CurriculoInterpretado": {
+      "title": "CurriculoInterpretado",
+      "description": "Pacote curricular interpretado por disciplina (AVA IFES + materiais + IA) para os minigames",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseName": { "type": "string" },
+        "contentHash": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "sourceMode": { "type": "string" },
+        "insufficientContent": { "type": "boolean" },
+        "topics": { "type": "array" },
+        "quizQuestions": { "type": "array" },
+        "memoryPairs": { "type": "array" },
+        "wordTerms": { "type": "array" },
+        "mathProblems": { "type": "array" },
+        "logicChallenges": { "type": "array" },
+        "simulationPack": { "type": "object" }
+      },
+      "required": ["courseId", "courseName", "contentHash", "updatedAt", "sourceMode"]
     }
   },
   "firestore": {
@@ -378,6 +403,10 @@
     "/temporadaUsuario/{uid}": {
       "schema": "TemporadaUsuario",
       "description": "Progresso e recompensas resgatadas do aluno no Passe de Temporada"
+    },
+    "/users/{uid}/interpretedCurriculum/{courseId}": {
+      "schema": "CurriculoInterpretado",
+      "description": "Conteúdos curriculares interpretados de cada matéria do aluno para gamificação"
     }
   }
 }

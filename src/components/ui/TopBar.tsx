@@ -1,5 +1,7 @@
 import React from "react";
 import { ArrowLeft, Search, Bell, Zap, Coins, Menu, Compass, Sun, Moon, Settings, Building2 } from "lucide-react";
+import { UserProfile } from "../../types";
+import { UserAvatar } from "./UserAvatar";
 
 export interface TopBarProps {
   title: string;
@@ -19,6 +21,8 @@ export interface TopBarProps {
   onOpenAvaConnect?: () => void;
   isAvaConnected?: boolean;
   unreadNotificationsCount?: number;
+  user?: Partial<UserProfile>;
+  onOpenProfile?: () => void;
   className?: string;
 }
 
@@ -40,6 +44,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAvaConnect,
   isAvaConnected = false,
   unreadNotificationsCount = 0,
+  user,
+  onOpenProfile,
   className = "",
 }) => {
   return (
@@ -184,6 +190,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Settings className="w-4 h-4" />
           </button>
+        )}
+
+        {/* Foto de Perfil do Estudante */}
+        {user && onOpenProfile && (
+          <UserAvatar
+            user={user}
+            size="xs"
+            onClick={onOpenProfile}
+            title="Abrir meu perfil e alterar foto"
+            className="ml-0.5"
+          />
         )}
       </div>
     </header>

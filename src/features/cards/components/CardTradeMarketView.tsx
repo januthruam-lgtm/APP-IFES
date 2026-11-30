@@ -10,7 +10,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { CardTradeProposal, UserCardInventory } from "../types";
-import { CARDS_MAP, COLLECTIONS_DATA } from "../data/cardsData";
+import { getAllCardsMap } from "../services/dynamicAlbumsGenerator";
 import {
   createCommunityTrade,
   fetchCommunityTrades,
@@ -45,24 +45,25 @@ export const CardTradeMarketView: React.FC<CardTradeMarketViewProps> = ({
     fetchCommunityTrades().then(setProposals);
   }, []);
 
+  const allCardsMap = getAllCardsMap(userUid, inventory);
+
   // Lista de cartas repetidas do jogador (count > 1) que podem ser ofertadas
   const myDuplicates = Object.keys(inventory.cards)
-    .filter((id) => (inventory.cards[id] || 0) > 1)
-    .map((id) => ({ card: CARDS_MAP[id], count: inventory.cards[id] }));
+    .filter((id) => (inventory.cards[id] || 0) > 1 && Boolean(allCardsMap[id]))
+    .map((id) => ({ card: allCardsMap[id], count: inventory.cards[id] }));
 
   // Lista de cartas faltantes no álbum do jogador
-  const myMissingCards = Object.values(CARDS_MAP).filter(
+  const myMissingCards = Object.values(allCardsMap).filter(
     (c) => (inventory.cards[c.id] || 0) === 0
   );
 
   // Criar proposta de troca
   const handleCreateProposal = async () => {
     if (!selectedOfferCardId || !selectedRequestCardId) {
-      alert("Selecione a carta que deseja ofertar e a carta que deseja receber.");
       return;
     }
 
-    const offerCard = CARDS_MAP[selectedOfferCardId];
+    const offerCard = allCardsMap[selectedOfferCardId];
     const isGolden = Boolean(offerCard?.isGolden);
 
     await createCommunityTrade(
@@ -215,8 +216,8 @@ export const CardTradeMarketView: React.FC<CardTradeMarketViewProps> = ({
       {/* LISTA DAS PROPOSTAS DA COMUNIDADE */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredProposals.map((trade) => {
-          const offered = CARDS_MAP[trade.offeredCardId];
-          const requested = CARDS_MAP[trade.requestedCardId];
+          const offered = allCardsMap[trade.offeredCardId];
+          const requested = allCardsMap[trade.requestedCardId];
           const isMyOwn = trade.senderUid === userUid;
           const iHaveRequested = (inventory.cards[trade.requestedCardId] || 0) >= 1;
           const isClosed = trade.status !== "aberta";

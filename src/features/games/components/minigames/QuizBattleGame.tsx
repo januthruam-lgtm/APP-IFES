@@ -88,6 +88,13 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
   const [timeLeft, setTimeLeft] = useState<number>(20);
 
   const timerRef = useRef<any>(null);
+  const handleTimeExpiredRef = useRef<() => void>(() => {});
+  const handleSelectOptionRef = useRef<(idx: number) => void>(() => {});
+  const handleNextQuestionRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    setIsReviewMode(initialReviewMode);
+  }, [initialReviewMode]);
 
   // Tópicos disponíveis para a disciplina selecionada
   const availableTopics = getTopicsForSubject(selectedCategory);
@@ -98,6 +105,8 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
   const handleStartGame = async (forceReview = isReviewMode) => {
     gameAudio.playClick();
     setIaError(null);
+
+    let finalQuestionsCount = 0;
 
     if (mode === "ai") {
       setIsLoadingIa(true);
@@ -123,7 +132,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
       setIsLoadingIa(false);
 
       if (!res.success || !res.questions || res.questions.length === 0) {
-        console.warn("[QuizBattle] Usando acervo curricular oficial do IFES:", res.error);
+        console.warn("[QuizBattle] Usando acervo curricular interpretado/oficial do IFES:", res.error);
         const coherent = getCoherentQuizQuestions(selectedCategory, selectedTopic, 5, userId);
         const mapped: QuizQuestion[] = coherent.questions.map((q) => ({
           id: q.id,
@@ -139,6 +148,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
         if (mapped[0]) {
           markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", mapped[0].question);
         }
+        finalQuestionsCount = mapped.length;
         setQuestions(mapped);
       } else {
         const mapped: QuizQuestion[] = res.questions.map((q) => ({
@@ -169,6 +179,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
         if (mapped[0]) {
           markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", mapped[0].question);
         }
+        finalQuestionsCount = mapped.length;
         setQuestions(mapped);
       }
     } else {
@@ -187,7 +198,15 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
       if (mapped[0]) {
         markAcademicItemAsPresented(userId, selectedCategory, selectedTopic, "quiz", mapped[0].question);
       }
+      finalQuestionsCount = mapped.length;
       setQuestions(mapped);
+    }
+
+    if (finalQuestionsCount === 0) {
+      setIaError(
+        `Não há conteúdo suficiente sincronizado do AVA ou materiais enviados para "${selectedCategory}". Sincronize suas matérias no AVA ou importe um PDF/anotação na aba Estudar para gerar questões confiáveis sem invenções.`
+      );
+      return;
     }
 
     setCurrentIndex(0);
@@ -207,18 +226,17 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
     if (gameState !== "PLAYING" || isAnswerRevealed) return;
 
     timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current);
-          setTimeout(() => handleTimeExpired(), 0);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timerRef.current);
   }, [gameState, currentIndex, isAnswerRevealed]);
+
+  useEffect(() => {
+    if (gameState === "PLAYING" && !isAnswerRevealed && timeLeft <= 0) {
+      handleTimeExpiredRef.current();
+    }
+  }, [gameState, isAnswerRevealed, timeLeft]);
 
   const handleTimeExpired = () => {
     if (isAnswerRevealed) return;
@@ -296,6 +314,9 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
     }
   };
 
+  handleTimeExpiredRef.current = handleTimeExpired;
+  handleSelectOptionRef.current = handleSelectOption;
+
   // Suporte a teclado físico no computador (Desktop / PC)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -307,7 +328,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
         if (isAnswerRevealed) {
           if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
             e.preventDefault();
-            handleNextQuestion();
+            handleNextQuestionRef.current();
           }
         } else {
           const key = e.key.toLowerCase();
@@ -319,7 +340,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
 
           if (chosenIdx !== null && questions[currentIndex]?.options[chosenIdx]) {
             e.preventDefault();
-            handleSelectOption(chosenIdx);
+            handleSelectOptionRef.current(chosenIdx);
           }
         }
       }
@@ -346,6 +367,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
       handleFinishMatch();
     }
   };
+  handleNextQuestionRef.current = handleNextQuestion;
 
   const handleFinishMatch = () => {
     clearInterval(timerRef.current);
@@ -858,7 +880,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
                 : "Quiz Finalizado!"}
             </h4>
             <p className="text-xs sm:text-sm text-[var(--app-text-muted)]">
-              {correctAnswersCount} acertos de {questions.length} questões ({Math.round((correctAnswersCount / questions.length) * 100)}% de precisão)
+              {correctAnswersCount} acertos de {questions.length} questões ({Math.round((correctAnswersCount / Math.max(1, questions.length)) * 100)}% de precisão)
             </p>
           </div>
 
@@ -875,7 +897,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({
             <div className="p-3.5 rounded-2xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
               <span className="text-[10px] text-[var(--app-text-muted)] uppercase tracking-wider block">Recompensas</span>
               <div className="flex items-center justify-center gap-1 font-mono text-xs font-black text-emerald-500 mt-1">
-                <span>🪙 +{Math.min(60, Math.floor(userScore / 15))}</span>
+                <span>🪙 +{Math.max(5, Math.min(60, Math.floor(userScore / 15)) + (highestStreak > 3 ? 10 : 0))}</span>
               </div>
             </div>
           </div>

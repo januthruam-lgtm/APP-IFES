@@ -7,8 +7,14 @@
  */
 
 import { IfesCourse, IfesAssignment } from "../../../types";
-import { loadSyncedCourses, loadSyncedAssignments } from "../../../utils/courseSync";
+import {
+  loadSyncedCourses,
+  loadSyncedAssignments,
+  loadCachedCourseSections,
+  loadCustomStudyMaterials,
+} from "../../../utils/courseSync";
 import { FirestoreService } from "../../../lib/firestoreService";
+import { getInterpretedSubjectPack } from "./curriculumStore";
 
 export interface StudentWeaknessRecord {
   id: string;
@@ -197,6 +203,16 @@ export const KNOWN_IFES_TOPICS: Record<string, string[]> = {
     "Algoritmos de Ordenação (MergeSort, QuickSort)",
     "Tabelas Hash e Resolução de Colisões",
   ],
+  "Banco de Dados I e Modelagem Relacional": [
+    "Modelo Entidade-Relacionamento (MER) e Diagramas ER",
+    "Normalização de Tabelas (1FN, 2FN, 3FN)",
+    "SQL DDL e DML: CREATE, SELECT, JOIN e Índices",
+  ],
+  "Redes de Computadores e Protocolos de Internet": [
+    "Modelo OSI e Arquitetura TCP/IP",
+    "Endereçamento IPv4, IPv6 e Sub-redes",
+    "Protocolos DNS, HTTP/HTTPS, DHCP e Camada de Aplicação",
+  ],
   "Matemática e Suas Tecnologias": [
     "Funções de 1º e 2º Graus e Interpretação Gráfica",
     "Funções Exponenciais e Logarítmicas",
@@ -214,88 +230,169 @@ export const KNOWN_IFES_TOPICS: Record<string, string[]> = {
     "Óptica Geométrica e Ondulatória",
     "Eletrodinâmica: Lei de Ohm, Resistores e Potência Elétrica",
   ],
+  "Química Geral e Experimental": [
+    "Tabela Periódica e Ligações Químicas",
+    "Cálculos Estequiométricos e Mol",
+    "Soluções, Concentração Comum e Molaridade",
+  ],
+  "Biologia e Ciências da Natureza": [
+    "Citologia e Organelas Celulares",
+    "Genética Mendeliana e Leis da Hereditariedade",
+    "Ecologia, Cadeias Alimentares e Biomas",
+  ],
+  "Introdução à Economia e Mercados": [
+    "Microeconomia: Oferta, Demanda e Elasticidade",
+    "Macroeconomia: PIB, Inflação e Selic",
+  ],
+  "Circuitos Elétricos e Medidas": [
+    "Leis de Ohm e Kirchhoff (LKT e LKC)",
+  ],
 };
 
 /**
- * Obtém os tópicos específicos disponíveis para uma disciplina.
+ * Obtém os tópicos específicos disponíveis para uma disciplina,
+ * priorizando conteúdos interpretados, seções reais do AVA e materiais enviados.
  */
 export function getTopicsForSubject(subjectName: string): string[] {
-  // Procura correspondência exata
+  if (!subjectName || !subjectName.trim()) return [];
+
+  // 1. Pacote interpretado (AVA + Materiais + IA)
+  const interpreted = getInterpretedSubjectPack(subjectName);
+  if (interpreted && !interpreted.insufficientContent && interpreted.topics.length > 0) {
+    return interpreted.topics.map((t) => t.name);
+  }
+
+  // 2. Seções reais em cache do AVA Moodle
+  const matchedCourse = getEnrolledAcademicCourses().find(
+    (c) => c.name.toLowerCase() === subjectName.toLowerCase()
+  );
+  const avaSections = loadCachedCourseSections(matchedCourse?.id || "", subjectName);
+  const customMaterials = loadCustomStudyMaterials(subjectName);
+
+  const realTopics: string[] = [];
+  for (const sec of avaSections) {
+    if (sec.name && !realTopics.includes(sec.name)) {
+      realTopics.push(sec.name);
+    }
+  }
+  for (const mat of customMaterials) {
+    if (mat.title && !realTopics.includes(mat.title)) {
+      realTopics.push(mat.title);
+    }
+  }
+  if (realTopics.length > 0) {
+    return realTopics;
+  }
+
+  // 3. Correspondência exata ou parcial na base curricular conhecida do IFES
   if (KNOWN_IFES_TOPICS[subjectName]) {
     return KNOWN_IFES_TOPICS[subjectName];
   }
 
-  // Procura correspondência parcial
-  const normalized = subjectName.toLowerCase();
+  const normalized = subjectName
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
   for (const [key, topics] of Object.entries(KNOWN_IFES_TOPICS)) {
-    if (normalized.includes(key.toLowerCase()) || key.toLowerCase().includes(normalized)) {
+    const kNorm = key
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (normalized === kNorm || (normalized.length >= 6 && (normalized.includes(kNorm) || kNorm.includes(normalized)))) {
       return topics;
     }
   }
 
-  // Tópicos curriculares inferidos baseados em palavras-chave da matéria
-  if (normalized.includes("administra") || normalized.includes("gestão")) {
-    return [
-      "Planejamento Estratégico",
-      "Processos Organizacionais",
-      "Tomada de Decisão",
-      "Indicadores de Desempenho",
-      "Ética e Responsabilidade Social",
-    ];
-  }
-  if (normalized.includes("matemát") || normalized.includes("cálculo")) {
-    return [
-      "Equações e Inequações",
-      "Funções e Gráficos",
-      "Matemática Financeira",
-      "Geometria e Medidas",
-      "Estatística e Probabilidade",
-    ];
-  }
-  if (normalized.includes("programaç") || normalized.includes("computa") || normalized.includes("informát")) {
-    return [
-      "Lógica de Programação",
-      "Estruturas de Controle",
-      "Funções e Modularização",
-      "Tratamento de Dados",
-      "Segurança e Boas Práticas",
-    ];
-  }
-
-  return [
-    "Conceitos Fundamentais e Definições",
-    "Aplicações Práticas e Metodologia",
-    "Estudo de Casos e Resolução de Problemas",
-    "Normas Técnicas e Legislação Vigente",
-  ];
+  return [];
 }
 
 /**
- * Coleta todo o contexto acadêmico relevante (tópicos, tarefas pendentes, resumos) para uma matéria.
+ * Coleta todo o contexto acadêmico relevante (pacote interpretado, seções AVA, tarefas, materiais)
+ * para uma disciplina específica.
  */
 export function getAcademicContextForSubject(subjectName: string): {
   subject: string;
   topics: string[];
   assignmentsContext: string;
   referenceSummary: string;
+  hasRealContent: boolean;
 } {
   const topics = getTopicsForSubject(subjectName);
+  const interpreted = getInterpretedSubjectPack(subjectName);
+  const matchedCourse = getEnrolledAcademicCourses().find(
+    (c) => c.name.toLowerCase() === subjectName.toLowerCase()
+  );
+  const avaSections = loadCachedCourseSections(matchedCourse?.id || "", subjectName);
+  const customMaterials = loadCustomStudyMaterials(subjectName);
+
   const assignments = loadSyncedAssignments().filter(
-    (a) => a.courseName?.toLowerCase().includes(subjectName.toLowerCase()) ||
-           subjectName.toLowerCase().includes(a.courseName?.toLowerCase() || "")
+    (a) =>
+      a.courseName?.toLowerCase().includes(subjectName.toLowerCase()) ||
+      subjectName.toLowerCase().includes(a.courseName?.toLowerCase() || "")
   );
 
-  const assignmentsContext = assignments.length > 0
-    ? assignments.map((a) => `- ${a.title} (${a.type}): ${a.description}`).join("\n")
-    : "Atividades regulares e avaliações formativas do AVA Moodle do IFES.";
+  const assignmentsContext =
+    assignments.length > 0
+      ? assignments.map((a) => `- ${a.title} (${a.type}): ${a.description}`).join("\n")
+      : "";
 
-  const referenceSummary = `Conteúdos oficiais ministrados no IFES para ${subjectName}. Tópicos curriculares abordados: ${topics.join(", ")}.`;
+  const parts: string[] = [];
+
+  if (interpreted && !interpreted.insufficientContent && interpreted.topics.length > 0) {
+    parts.push(
+      `Tópicos interpretados de ${subjectName}: ` +
+        interpreted.topics
+          .map((t) => `${t.name} (${t.description})`)
+          .join("; ")
+    );
+  } else if (topics.length > 0) {
+    parts.push(`Tópicos curriculares de ${subjectName}: ${topics.join(", ")}.`);
+  }
+
+  if (avaSections.length > 0) {
+    const secText = avaSections
+      .slice(0, 6)
+      .map(
+        (s) =>
+          `${s.name}${s.summary ? ` - ${s.summary}` : ""} [${s.items
+            .slice(0, 5)
+            .map((i) => i.name)
+            .join(", ")}]`
+      )
+      .join(" | ");
+    parts.push(`Unidades do AVA Moodle: ${secText}`);
+  }
+
+  if (customMaterials.length > 0) {
+    const matText = customMaterials
+      .slice(0, 3)
+      .map((m) => `${m.title}: ${m.text.slice(0, 600)}`)
+      .join(" | ");
+    parts.push(`Materiais enviados pelo aluno: ${matText}`);
+  }
+
+  if (assignmentsContext) {
+    parts.push(`Atividades avaliativas:\n${assignmentsContext}`);
+  }
+
+  const hasRealContent =
+    avaSections.length > 0 ||
+    customMaterials.length > 0 ||
+    assignments.length > 0 ||
+    topics.length > 0;
+
+  const referenceSummary =
+    parts.length > 0
+      ? parts.join("\n").slice(0, 4000)
+      : `Disciplina "${subjectName}" ainda sem materiais sincronizados ou enviados no sistema.`;
 
   return {
     subject: subjectName,
     topics,
-    assignmentsContext,
+    assignmentsContext: assignmentsContext || "Sem tarefas pendentes sincronizadas para esta matéria.",
     referenceSummary,
+    hasRealContent,
   };
 }
 

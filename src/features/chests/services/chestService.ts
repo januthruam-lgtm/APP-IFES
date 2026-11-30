@@ -187,7 +187,7 @@ export function openChest(
   const guaranteedPacks = def.guaranteedPacks.length > 0 ? def.guaranteedPacks : ["comum" as const];
 
   for (const packType of guaranteedPacks) {
-    const packResult = openCardPack(packType, activeInv);
+    const packResult = openCardPack(packType, activeInv, uid);
     activeInv = packResult.updatedInventory;
 
     for (const drop of packResult.drops) {

@@ -22,12 +22,16 @@ export type CanonicalTabId =
 export interface TabBarProps {
   currentTab: CanonicalTabId;
   onTabChange: (tab: CanonicalTabId) => void;
+  userAvatar?: string;
+  userName?: string;
   className?: string;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
   currentTab,
   onTabChange,
+  userAvatar,
+  userName,
   className = "",
 }) => {
   const { t } = useTranslation();
@@ -166,11 +170,24 @@ export const TabBar: React.FC<TabBarProps> = ({
         }`}
       >
         <div className="relative">
-          <Users
-            className={`w-5 h-5 transition-transform duration-150 ${
-              isPerfilActive ? "scale-110 -translate-y-0.5" : "group-hover:scale-105"
-            }`}
-          />
+          {userAvatar ? (
+            <img
+              src={userAvatar}
+              alt={userName || "Perfil"}
+              referrerPolicy="no-referrer"
+              className={`w-5 h-5 rounded-full object-cover transition-transform duration-150 ${
+                isPerfilActive
+                  ? "scale-110 -translate-y-0.5 ring-2 ring-[var(--app-primary)]"
+                  : "group-hover:scale-105 ring-1 ring-[var(--app-border)]"
+              }`}
+            />
+          ) : (
+            <Users
+              className={`w-5 h-5 transition-transform duration-150 ${
+                isPerfilActive ? "scale-110 -translate-y-0.5" : "group-hover:scale-105"
+              }`}
+            />
+          )}
         </div>
         <span className="text-[10px] tracking-tight mt-1 whitespace-nowrap leading-none text-center">
           {t("nav.perfil", "Perfil")}

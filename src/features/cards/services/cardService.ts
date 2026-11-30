@@ -1,4 +1,5 @@
 import {
+  CardAlbumCollection,
   CardDefinition,
   CardDropResult,
   CardPackType,
@@ -6,8 +7,17 @@ import {
   CardTradeProposal,
   UserCardInventory,
 } from "../types";
-import { COLLECTIONS_DATA, CARDS_MAP, GOLDEN_CARDS_LIST } from "../data/cardsData";
+import { COLLECTIONS_DATA } from "../data/cardsData";
 import { CARD_PACKS_CONFIG } from "../data/packsData";
+import {
+  ensureDynamicAlbumsEvolution,
+  getAllCardAlbums,
+  getAllCardsList,
+  getAllCardsMap,
+  getAllGoldenCardsList,
+  loadDynamicAlbums,
+  saveDynamicAlbums,
+} from "./dynamicAlbumsGenerator";
 import { db } from "../../../lib/firebase";
 import {
   doc,
@@ -39,22 +49,45 @@ export const INITIAL_CARD_INVENTORY: UserCardInventory = {
   },
   starShards: 25,
   completedCollections: [],
+  dynamicAlbums: [],
   totalPacksOpened: 0,
 };
+
+function mergeDynamicAlbumLists(
+  a: CardAlbumCollection[] = [],
+  b: CardAlbumCollection[] = []
+): CardAlbumCollection[] {
+  const map = new Map<string, CardAlbumCollection>();
+  for (const col of [...a, ...b]) {
+    if (col && col.id) map.set(col.id, col);
+  }
+  return Array.from(map.values()).sort((x, y) => x.unlockLevel - y.unlockLevel);
+}
 
 /**
  * Carrega o inventário de cartas do usuário localmente e sincroniza com o Firestore.
  */
 export async function loadUserCardInventory(uid?: string): Promise<UserCardInventory> {
-  let inv: UserCardInventory = INITIAL_CARD_INVENTORY;
+  const resolvedUid = uid || "local_user";
+  let inv: UserCardInventory = {
+    ...INITIAL_CARD_INVENTORY,
+    dynamicAlbums: loadDynamicAlbums(resolvedUid),
+  };
 
-  try {
-    const cached = localStorage.getItem(STORAGE_KEY);
-    if (cached) {
-      inv = { ...INITIAL_CARD_INVENTORY, ...JSON.parse(cached) };
+  if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+    try {
+      const cached = window.localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as Partial<UserCardInventory>;
+        inv = {
+          ...INITIAL_CARD_INVENTORY,
+          ...parsed,
+          dynamicAlbums: mergeDynamicAlbumLists(inv.dynamicAlbums, parsed.dynamicAlbums),
+        };
+      }
+    } catch (e) {
+      console.warn("Erro ao ler inventário local de cartas:", e);
     }
-  } catch (e) {
-    console.warn("Erro ao ler inventário local de cartas:", e);
   }
 
   if (uid && db) {
@@ -62,6 +95,7 @@ export async function loadUserCardInventory(uid?: string): Promise<UserCardInven
       const snap = await getDoc(doc(db, "colecoesUsuario", uid));
       if (snap.exists()) {
         const remoteData = snap.data() as Partial<UserCardInventory>;
+        const mergedDynamic = mergeDynamicAlbumLists(inv.dynamicAlbums, remoteData.dynamicAlbums);
         inv = {
           ...inv,
           ...remoteData,
@@ -69,12 +103,15 @@ export async function loadUserCardInventory(uid?: string): Promise<UserCardInven
           completedCollections: Array.from(
             new Set([...inv.completedCollections, ...(remoteData.completedCollections || [])])
           ),
+          dynamicAlbums: mergedDynamic,
           starShards: Math.max(inv.starShards, remoteData.starShards ?? 0),
           totalPacksOpened: Math.max(inv.totalPacksOpened, remoteData.totalPacksOpened ?? 0),
         };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(inv));
+        saveDynamicAlbums(resolvedUid, mergedDynamic);
+        if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(inv));
+        }
       } else {
-        // Inicializa registro remoto do estudante
         await setDoc(doc(db, "colecoesUsuario", uid), inv);
       }
     } catch (err) {
@@ -92,10 +129,23 @@ export async function saveUserCardInventory(
   inv: UserCardInventory,
   uid?: string
 ): Promise<void> {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(inv));
-  } catch (e) {
-    console.warn("Erro ao salvar cartas no localStorage:", e);
+  const resolvedUid = uid || "local_user";
+  const mergedDynamic = mergeDynamicAlbumLists(
+    loadDynamicAlbums(resolvedUid, inv),
+    inv.dynamicAlbums
+  );
+  const normalizedInv: UserCardInventory = {
+    ...inv,
+    dynamicAlbums: mergedDynamic,
+  };
+  saveDynamicAlbums(resolvedUid, mergedDynamic);
+
+  if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedInv));
+    } catch (e) {
+      console.warn("Erro ao salvar cartas no localStorage:", e);
+    }
   }
 
   if (uid && db) {
@@ -103,7 +153,7 @@ export async function saveUserCardInventory(
       await setDoc(
         doc(db, "colecoesUsuario", uid),
         {
-          ...inv,
+          ...normalizedInv,
           updatedAt: Date.now(),
         },
         { merge: true }
@@ -120,7 +170,9 @@ export async function saveUserCardInventory(
  */
 export function openCardPack(
   packType: CardPackType,
-  currentInv: UserCardInventory
+  currentInv: UserCardInventory,
+  uid?: string,
+  userLevel?: number
 ): {
   drops: CardDropResult[];
   updatedInventory: UserCardInventory;
@@ -130,9 +182,16 @@ export function openCardPack(
   const drops: CardDropResult[] = [];
   const nextCards = { ...currentInv.cards };
 
-  const allCardsList = Object.values(CARDS_MAP);
+  const allAlbums = getAllCardAlbums(uid, currentInv);
+  const maxEligibleLevel = typeof userLevel === "number" ? Math.max(30, userLevel + 4) : 999;
+  const eligibleAlbums = allAlbums.filter((a) => a.unlockLevel <= maxEligibleLevel);
+  const activeAlbums = eligibleAlbums.length > 0 ? eligibleAlbums : allAlbums;
 
-  // Helper para sortear raridade com base nas porcentagens do pacote
+  const allCardsList = activeAlbums.flatMap((a) => a.cards);
+  const goldenCardsList = allCardsList.filter((c) => c.isGolden);
+  const fallbackCardsList = getAllCardsList(uid, currentInv);
+  const fallbackGoldenList = getAllGoldenCardsList(uid, currentInv);
+
   const rollRarity = (forceAtLeast?: CardRarity): CardRarity => {
     if (forceAtLeast) {
       const order: CardRarity[] = ["comum", "rara", "epica", "lendaria", "mitica"];
@@ -163,33 +222,37 @@ export function openCardPack(
   for (let i = 0; i < packDef.cardCount; i++) {
     const isGuaranteedSlot = i === 0 && packDef.guaranteedRarity;
     const targetRarity = rollRarity(isGuaranteedSlot ? packDef.guaranteedRarity : undefined);
-
-    // Avalia chance de carta dourada
     const isGoldenRoll = Math.random() * 100 < packDef.probabilities.goldenChance;
 
+    const goldenPoolSource = goldenCardsList.length > 0 ? goldenCardsList : fallbackGoldenList;
+    const cardsPoolSource = allCardsList.length > 0 ? allCardsList : fallbackCardsList;
+
     let pool: CardDefinition[] = [];
-
-    if (isGoldenRoll && GOLDEN_CARDS_LIST.length > 0) {
-      pool = GOLDEN_CARDS_LIST.filter((c) => c.rarity === targetRarity);
-      if (pool.length === 0) pool = GOLDEN_CARDS_LIST;
+    if (isGoldenRoll && goldenPoolSource.length > 0) {
+      pool = goldenPoolSource.filter((c) => c.rarity === targetRarity);
+      if (pool.length === 0) pool = goldenPoolSource;
     } else {
-      pool = allCardsList.filter((c) => c.rarity === targetRarity && (!c.isGolden || isGoldenRoll));
+      pool = cardsPoolSource.filter((c) => c.rarity === targetRarity && (!c.isGolden || isGoldenRoll));
     }
 
     if (pool.length === 0) {
-      pool = allCardsList.filter((c) => c.rarity === targetRarity);
+      pool = cardsPoolSource.filter((c) => c.rarity === targetRarity);
     }
     if (pool.length === 0) {
-      pool = allCardsList;
+      pool = cardsPoolSource;
     }
 
-    // Sorteio ponderado por dropRateWeight
-    const totalWeight = pool.reduce((sum, c) => sum + c.dropRateWeight, 0);
+    // Dá um leve impulso de peso para cartas faltantes para facilitar conquistas de álbuns
+    const totalWeight = pool.reduce((sum, c) => {
+      const missingBoost = (nextCards[c.id] || 0) === 0 ? 1.45 : 1;
+      return sum + c.dropRateWeight * missingBoost;
+    }, 0);
     let randomWeight = Math.random() * totalWeight;
     let chosenCard = pool[0];
 
     for (const card of pool) {
-      randomWeight -= card.dropRateWeight;
+      const missingBoost = (nextCards[card.id] || 0) === 0 ? 1.45 : 1;
+      randomWeight -= card.dropRateWeight * missingBoost;
       if (randomWeight <= 0) {
         chosenCard = card;
         break;
@@ -229,14 +292,16 @@ export function openCardPack(
  */
 export function recycleDuplicateCard(
   cardId: string,
-  inv: UserCardInventory
+  inv: UserCardInventory,
+  uid?: string
 ): { success: boolean; shardsGranted: number; updatedInventory: UserCardInventory } {
   const currentCount = inv.cards[cardId] || 0;
   if (currentCount <= 1) {
     return { success: false, shardsGranted: 0, updatedInventory: inv };
   }
 
-  const card = CARDS_MAP[cardId];
+  const cardsMap = getAllCardsMap(uid, inv);
+  const card = cardsMap[cardId];
   const shardsGranted = card ? RARITY_SHARD_VALUES[card.rarity].recycle : 5;
 
   const nextCards = { ...inv.cards };
@@ -256,9 +321,11 @@ export function recycleDuplicateCard(
  */
 export function craftMissingCard(
   cardId: string,
-  inv: UserCardInventory
+  inv: UserCardInventory,
+  uid?: string
 ): { success: boolean; message: string; updatedInventory: UserCardInventory } {
-  const card = CARDS_MAP[cardId];
+  const cardsMap = getAllCardsMap(uid, inv);
+  const card = cardsMap[cardId];
   if (!card) return { success: false, message: "Carta não encontrada.", updatedInventory: inv };
 
   const cost = RARITY_SHARD_VALUES[card.rarity].craft;
@@ -287,43 +354,50 @@ export function craftMissingCard(
 }
 
 /**
- * Reivindica as recompensas de conclusão de um álbum ao juntar as 9 cartas.
+ * Reivindica as recompensas de conclusão de um álbum ao juntar as 9 cartas
+ * e gera automaticamente novos álbuns colecionáveis para níveis mais altos.
  */
 export function claimAlbumCompletion(
   collectionId: string,
-  inv: UserCardInventory
+  inv: UserCardInventory,
+  uid?: string,
+  userLevel: number = 1
 ): {
   success: boolean;
   reward?: typeof COLLECTIONS_DATA[0]["completionReward"];
   collectionName?: string;
   updatedInventory: UserCardInventory;
+  newlyGeneratedAlbums: CardAlbumCollection[];
 } {
-  const collection = COLLECTIONS_DATA.find((c) => c.id === collectionId);
+  const allAlbums = getAllCardAlbums(uid, inv);
+  const collection = allAlbums.find((c) => c.id === collectionId);
   if (!collection) {
-    return { success: false, updatedInventory: inv };
+    return { success: false, updatedInventory: inv, newlyGeneratedAlbums: [] };
   }
 
   if (inv.completedCollections.includes(collectionId)) {
-    return { success: false, updatedInventory: inv };
+    return { success: false, updatedInventory: inv, newlyGeneratedAlbums: [] };
   }
 
-  // Verifica se o jogador possui todas as 9 cartas da coleção
   const hasAll = collection.cards.every((c) => (inv.cards[c.id] || 0) >= 1);
   if (!hasAll) {
-    return { success: false, updatedInventory: inv };
+    return { success: false, updatedInventory: inv, newlyGeneratedAlbums: [] };
   }
 
-  const updatedInventory: UserCardInventory = {
+  const baseUpdated: UserCardInventory = {
     ...inv,
     completedCollections: [...inv.completedCollections, collectionId],
     starShards: inv.starShards + collection.completionReward.starShards,
   };
 
+  const evolution = ensureDynamicAlbumsEvolution(uid || "local_user", userLevel, baseUpdated);
+
   return {
     success: true,
     reward: collection.completionReward,
     collectionName: collection.name,
-    updatedInventory,
+    updatedInventory: evolution.updatedInventory,
+    newlyGeneratedAlbums: evolution.newlyGeneratedAlbums,
   };
 }
 

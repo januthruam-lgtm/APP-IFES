@@ -44,6 +44,7 @@ import { MeusSistemasView } from "../features/instituicao/components/MeusSistema
 import { carregarPerfilInstituicaoLocal, salvarPerfilInstituicaoLocal } from "../features/instituicao/services/migracaoIfes";
 import { PerfilInstituicaoUsuario } from "../features/instituicao/types";
 import { getTemaAtual, aplicarTema, TemaTipo } from "../utils/themeManager";
+import { ProfilePhotoPicker } from "./ui/ProfilePhotoPicker";
 
 export type SettingsTabId =
   | "idioma"
@@ -90,6 +91,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Profile fields state
   const [name, setName] = useState(user.name || "Ruam Sérgio de Sousa Januth");
   const [email, setEmail] = useState(user.email || "ruamsergioj@gmail.com");
+  const [avatar, setAvatar] = useState<string | undefined>(user.avatar);
   const [moodleUsername, setMoodleUsername] = useState(
     user.ifesAccount?.username || user.ifesAccount?.matricula || "20241IFES0482"
   );
@@ -169,6 +171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setActiveTab(initialTab);
       setName(user.name || "Ruam Sérgio de Sousa Januth");
       setEmail(user.email || "ruamsergioj@gmail.com");
+      setAvatar(user.avatar);
       setMoodleUsername(user.ifesAccount?.username || user.ifesAccount?.matricula || "20241IFES0482");
       setCampusUrl(user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br");
       setCampusName(user.ifesAccount?.campusName || "IFES - Cefor (AVA3)");
@@ -227,6 +230,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onSaveUser({
       name: name.trim(),
       email: email.trim(),
+      avatar: avatar || "",
       ifesAccount: updatedIfesAccount,
     });
 
@@ -823,6 +827,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* ======================================================== */}
           {activeTab === "perfil" && (
             <form onSubmit={handleProfileSubmit} className="space-y-5 animate-in fade-in duration-200">
+              <ProfilePhotoPicker
+                user={user}
+                currentAvatar={avatar}
+                onChangeAvatar={(newAvatar) => {
+                  setAvatar(newAvatar);
+                  onSaveUser({ avatar: newAvatar || "" });
+                }}
+                compact
+              />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-[var(--app-text)] uppercase tracking-wider flex items-center gap-1.5">

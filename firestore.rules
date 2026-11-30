@@ -129,6 +129,10 @@ service cloud.firestore {
       match /economiaDiaria/{dia} {
         allow read, write: if isOwner(uid) || !isAuthenticated();
       }
+      // Currículo Interpretado por Disciplina para Gamificação
+      match /interpretedCurriculum/{courseId} {
+        allow read, write: if isOwner(uid) || !isAuthenticated();
+      }
     }
 
     // 10. Biblioteca Virtual Aberta (Apenas obras ativas com licença auditada)

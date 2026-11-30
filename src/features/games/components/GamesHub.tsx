@@ -26,8 +26,16 @@ import {
   RotateCcw,
   Heart,
   Users,
+  RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
-import { getStudentWeaknessesLocal } from "../services/avaGameContentService";
+import { getStudentWeaknessesLocal, getEnrolledAcademicCourses } from "../services/avaGameContentService";
+import {
+  syncAndInterpretAllCourses,
+  SyncCurriculumProgress,
+  SyncCurriculumResult,
+} from "../services/curriculumPipelineService";
+import { loadAllInterpretedSubjectPacks } from "../services/curriculumStore";
 import {
   MinigameId,
   MinigameDefinition,
@@ -48,6 +56,10 @@ import {
   getNextGameToUnlock,
   isGameUnlocked,
 } from "../services/gamesService";
+import {
+  getAllMinigamesConfig,
+  syncDynamicGamesFromFirestore,
+} from "../services/dynamicGamesGenerator";
 import { addEventPoints } from "../../events/services/eventService";
 import { gameAudio } from "../audio";
 import { UserProfile } from "../../../types";
@@ -61,6 +73,7 @@ import { BrainChallengeGame } from "./minigames/BrainChallengeGame";
 import { CodeBreakerGame } from "./minigames/CodeBreakerGame";
 import { EcoChallengeGame } from "./minigames/EcoChallengeGame";
 import { BusinessTycoonGame } from "./minigames/BusinessTycoonGame";
+import { DynamicStyleGame } from "./minigames/DynamicStyleGame";
 import { GuildsBattlesTab } from "../../../components/tabs/GuildsBattlesTab";
 
 interface GamesHubProps {
@@ -109,17 +122,20 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   const [profile, setProfile] = useState<UserGamesProfile>(() =>
     loadUserGamesProfile(userUid, userLevel)
   );
+  const [allGamesList, setAllGamesList] = useState<MinigameDefinition[]>(() =>
+    getAllMinigamesConfig(userUid)
+  );
   const studentWeaknesses = getStudentWeaknessesLocal(userUid);
 
   // Minigame ativo em execução
   const [activeMinigame, setActiveMinigame] = useState<MinigameDefinition | null>(() => {
     if (initialSubView) {
-      return MINIGAMES_CONFIG.find((g) => g.id === initialSubView) || null;
+      return getAllMinigamesConfig(userUid).find((g) => g.id === initialSubView) || null;
     }
     return null;
   });
   const [activeSessionToken, setActiveSessionToken] = useState<string | null>(() => {
-    if (initialSubView && MINIGAMES_CONFIG.some((g) => g.id === initialSubView)) {
+    if (initialSubView && getAllMinigamesConfig(userUid).some((g) => g.id === initialSubView)) {
       return `game_token_${Date.now()}`;
     }
     return null;
@@ -148,11 +164,82 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   // Efeito de Áudio
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(gameAudio.getMuted());
 
-  // Atualiza perfil quando o nível do usuário mudar
+  // Status de Leitura e Interpretação Curricular para os Games
+  const [isSyncingCurriculum, setIsSyncingCurriculum] = useState<boolean>(false);
+  const [syncProgress, setSyncProgress] = useState<SyncCurriculumProgress | null>(null);
+  const [syncResult, setSyncResult] = useState<SyncCurriculumResult | null>(() => {
+    const enrolled = getEnrolledAcademicCourses();
+    const packs = Object.values(loadAllInterpretedSubjectPacks());
+    if (packs.length === 0) return null;
+    return {
+      totalCourses: enrolled.length,
+      interpretedCount: packs.filter((p) => !p.insufficientContent).length,
+      avaSectionsCount: packs.reduce((acc, p) => acc + (p.rawSourcesSummary?.avaSectionsCount || 0), 0),
+      insufficientCourses: packs.filter((p) => p.insufficientContent).map((p) => p.courseName),
+      packs,
+    };
+  });
+
+  const handleSyncAndInterpretCurriculum = async (forceRefresh = false) => {
+    if (isSyncingCurriculum) return;
+    setIsSyncingCurriculum(true);
+    try {
+      const result = await syncAndInterpretAllCourses(user, {
+        forceRefresh,
+        onProgress: (p) => setSyncProgress(p),
+      });
+      setSyncResult(result);
+    } finally {
+      setIsSyncingCurriculum(false);
+      setSyncProgress(null);
+    }
+  };
+
+  // Atualiza perfil quando o nível do usuário mudar e sincroniza jogos dinâmicos
   useEffect(() => {
     const updated = loadUserGamesProfile(userUid, userLevel);
     setProfile(updated);
+    setAllGamesList(getAllMinigamesConfig(userUid));
+    syncDynamicGamesFromFirestore(userUid).then(() => {
+      setAllGamesList(getAllMinigamesConfig(userUid));
+    });
+
+    const onDynUpdated = () => {
+      setAllGamesList(getAllMinigamesConfig(userUid));
+    };
+    window.addEventListener("brain_studio:dynamic_games_updated", onDynUpdated);
+    return () => {
+      window.removeEventListener("brain_studio:dynamic_games_updated", onDynUpdated);
+    };
   }, [userUid, userLevel]);
+
+  // Lê e interpreta automaticamente matérias pendentes ao abrir a Central Games
+  useEffect(() => {
+    const enrolled = getEnrolledAcademicCourses();
+    const existingPacks = loadAllInterpretedSubjectPacks();
+    const hasMissing = enrolled.some(
+      (c) =>
+        !Object.values(existingPacks).some(
+          (p) => p.courseId === c.id || p.courseName.toLowerCase() === c.name.toLowerCase()
+        )
+    );
+    if (hasMissing || Object.keys(existingPacks).length === 0) {
+      handleSyncAndInterpretCurriculum(false);
+    }
+
+    const onStudyMaterialsUpdated = () => {
+      handleSyncAndInterpretCurriculum(true);
+    };
+    const onCourseContentsCached = () => {
+      handleSyncAndInterpretCurriculum(false);
+    };
+    window.addEventListener("brain_studio:study_materials_updated", onStudyMaterialsUpdated);
+    window.addEventListener("brain_studio:course_contents_cached", onCourseContentsCached);
+    return () => {
+      window.removeEventListener("brain_studio:study_materials_updated", onStudyMaterialsUpdated);
+      window.removeEventListener("brain_studio:course_contents_cached", onCourseContentsCached);
+    };
+  }, [userUid]);
 
   // Sincroniza quando o usuário clica em atalhos de jogos no menu lateral ou modal
   useEffect(() => {
@@ -164,14 +251,14 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       setActiveTab(initialSubView === "ranking" ? "rankings" : (initialSubView as GamesHubTab));
       setActiveMinigame(null);
     } else {
-      const match = MINIGAMES_CONFIG.find((g) => g.id === initialSubView);
+      const match = getAllMinigamesConfig(userUid).find((g) => g.id === initialSubView);
       if (match) {
         setActiveMinigame(match);
         setActiveSessionToken(`game_token_${Date.now()}`);
         setActiveTab("arena");
       }
     }
-  }, [initialSubView]);
+  }, [initialSubView, userUid]);
 
   // Carrega Leaderboard quando a aba for selecionada
   useEffect(() => {
@@ -188,8 +275,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
     try {
       const lastLevelChecked = Number(localStorage.getItem(`brain_games_last_lvl_${userUid}`) || 1);
       if (userLevel > lastLevelChecked) {
-        // Encontra jogos que desbloqueiam entre lastLevelChecked e userLevel
-        const newlyUnlocked = MINIGAMES_CONFIG.find(
+        const newlyUnlocked = getAllMinigamesConfig(userUid).find(
           (g) => g.minLevel > lastLevelChecked && g.minLevel <= userLevel
         );
         if (newlyUnlocked) {
@@ -199,10 +285,10 @@ export const GamesHub: React.FC<GamesHubProps> = ({
         localStorage.setItem(`brain_games_last_lvl_${userUid}`, String(userLevel));
       }
     } catch {}
-  }, [userLevel, userUid]);
+  }, [userLevel, userUid, allGamesList.length]);
 
   const handleLaunchGame = async (gameDef: MinigameDefinition) => {
-    if (!isGameUnlocked(gameDef.id, userLevel)) {
+    if (!isGameUnlocked(gameDef.id, userLevel, userUid)) {
       gameAudio.playWrong();
       return;
     }
@@ -213,7 +299,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
   };
 
   const handleLaunchReviewMode = async () => {
-    const quizGame = MINIGAMES_CONFIG.find((g) => g.id === "quiz_battle");
+    const quizGame = getAllMinigamesConfig(userUid).find((g) => g.id === "quiz_battle");
     if (!quizGame) return;
     setReviewModeActive(true);
     gameAudio.playClick();
@@ -239,17 +325,23 @@ export const GamesHub: React.FC<GamesHubProps> = ({
     // Atualiza estado local
     const freshProfile = loadUserGamesProfile(userUid, userLevel);
     setProfile(freshProfile);
+    setAllGamesList(getAllMinigamesConfig(userUid));
+
+    const generatedBanner =
+      res.newlyGeneratedGames && res.newlyGeneratedGames.length > 0
+        ? ` ✨ Novo estilo gerado: "${res.newlyGeneratedGames[0].title}" (Nível ${res.newlyGeneratedGames[0].minLevel})!`
+        : "";
 
     // Exibe notificação de recompensa
-    if (res.coinsAwarded > 0 || res.xpAwarded > 0) {
+    if (res.coinsAwarded > 0 || res.xpAwarded > 0 || generatedBanner) {
       setRewardToast({
         coins: res.coinsAwarded,
         xp: res.xpAwarded,
         message: res.dailyLimitReached
-          ? "Partida registrada! Limite diário de moedas atingido."
-          : "Partida concluída e recompensas entregues com sucesso!",
+          ? `Partida registrada! Limite diário de moedas atingido.${generatedBanner}`
+          : `Partida concluída e recompensas entregues!${generatedBanner}`,
       });
-      setTimeout(() => setRewardToast(null), 4000);
+      setTimeout(() => setRewardToast(null), 5000);
     }
   };
 
@@ -299,12 +391,14 @@ export const GamesHub: React.FC<GamesHubProps> = ({
         return Leaf;
       case "TrendingUp":
         return TrendingUp;
+      case "Flame":
+        return Flame;
       default:
         return Gamepad2;
     }
   };
 
-  const nextGame = getNextGameToUnlock(userLevel);
+  const nextGame = getNextGameToUnlock(userLevel, userUid);
 
   // SE UM JOGO ESTIVER ATIVO, RENDERIZA O MINIGAME EM FOCO
   if (activeMinigame && activeSessionToken) {
@@ -387,6 +481,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -399,6 +495,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -411,6 +509,23 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             userId={userUid}
             userName={user.name || "Estudante IFES"}
             sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
+            onFinishGame={handleFinishMatch}
+            onExit={() => {
+              setActiveMinigame(null);
+              setActiveSessionToken(null);
+            }}
+          />
+        )}
+        {activeMinigame.isDynamic && (
+          <DynamicStyleGame
+            gameDef={activeMinigame}
+            userId={userUid}
+            userName={user.name || "Estudante IFES"}
+            sessionToken={activeSessionToken}
+            initialCourse={initialCourse}
+            initialTopic={initialTopic}
             onFinishGame={handleFinishMatch}
             onExit={() => {
               setActiveMinigame(null);
@@ -503,7 +618,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-mono text-[11px] font-bold tracking-wider uppercase">
                 Área Games • APP-IFES
               </span>
-              <span className="text-xs text-slate-400">8 Minigames Reais</span>
+              <span className="text-xs text-slate-400">{allGamesList.length} Minigames Reais</span>
             </div>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white leading-tight">
               Arena Acadêmica de Jogos
@@ -678,6 +793,48 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               </div>
             )}
 
+            {/* BARRA DE LEITURA E INTERPRETAÇÃO CURRICULAR (TODAS AS MATÉRIAS -> GAMES) */}
+            <div className="p-4 sm:p-5 rounded-3xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-indigo-500/5 to-transparent flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-xs sm:text-sm font-black text-[var(--app-text)]">
+                      Integração Curricular Ativa (AVA + Materiais + IA)
+                    </h3>
+                    {syncResult && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] font-bold">
+                        {syncResult.interpretedCount}/{syncResult.totalCourses} matérias interpretadas
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-[var(--app-text-muted)]">
+                    {isSyncingCurriculum && syncProgress
+                      ? `Lendo e interpretando conteúdos de "${syncProgress.currentCourseName}" (${syncProgress.completed}/${syncProgress.total})...`
+                      : "Todos os 8 minigames consomem diretamente as unidades, materiais enviados e tópicos interpretados de cada disciplina."}
+                  </p>
+                  {syncResult && syncResult.insufficientCourses.length > 0 && !isSyncingCurriculum && (
+                    <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Sem material suficiente em: {syncResult.insufficientCourses.join(", ")} (sincronize o AVA ou envie PDFs/anotações).</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSyncAndInterpretCurriculum(true)}
+                disabled={isSyncingCurriculum}
+                className="w-full md:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-2 shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCurriculum ? "animate-spin" : ""}`} />
+                <span>{isSyncingCurriculum ? "Interpretando..." : "Reinterpretar Conteúdos"}</span>
+              </button>
+            </div>
+
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-black text-[var(--app-text)]">Minigames Disponíveis</h2>
@@ -686,7 +843,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                 </p>
               </div>
               <div className="text-xs text-[var(--app-text-muted)] font-mono">
-                {profile.unlockedGames.length} de {MINIGAMES_CONFIG.length} liberados
+                {profile.unlockedGames.length} de {allGamesList.length} liberados
               </div>
             </div>
 
@@ -719,16 +876,19 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {MINIGAMES_CONFIG.filter((game) => {
+              {allGamesList.filter((game) => {
                 if (selectedCategoryFilter === "all") return true;
-                if (selectedCategoryFilter === "raciocinio") return game.id === "brain_challenge" || game.id === "code_breaker";
-                if (selectedCategoryFilter === "memoria") return game.id === "memory_cards";
-                if (selectedCategoryFilter === "combinacao") return game.id === "business_tycoon" || game.id === "eco_challenge";
-                if (selectedCategoryFilter === "velocidade") return game.id === "math_rush" || game.id === "word_master";
-                if (selectedCategoryFilter === "conhecimento") return game.id === "quiz_battle";
+                if (selectedCategoryFilter === "raciocinio")
+                  return game.category === "Lógica" || game.category === "Dedução";
+                if (selectedCategoryFilter === "memoria") return game.category === "Memória";
+                if (selectedCategoryFilter === "combinacao")
+                  return game.category === "Gestão" || game.category === "Estratégia";
+                if (selectedCategoryFilter === "velocidade")
+                  return game.category === "Exatas" || game.category === "Linguagem";
+                if (selectedCategoryFilter === "conhecimento") return game.category === "Conhecimento";
                 return true;
               }).map((game) => {
-                const isUnlocked = isGameUnlocked(game.id, userLevel);
+                const isUnlocked = isGameUnlocked(game.id, userLevel, userUid);
                 const Icon = getMinigameIcon(game.iconName);
                 const bestScore = profile.personalBests[game.id] || 0;
 
@@ -753,10 +913,17 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-                      {/* Tag de Categoria */}
-                      <span className="absolute top-3 left-3 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-md text-[10px] font-bold text-white border border-white/20">
-                        {game.category}
-                      </span>
+                      {/* Tag de Categoria + Estilo Dinâmico */}
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-md text-[10px] font-bold text-white border border-white/20">
+                          {game.category}
+                        </span>
+                        {game.isDynamic && (
+                          <span className="px-2 py-0.5 rounded-lg bg-purple-600/85 backdrop-blur-md text-[10px] font-black text-white border border-purple-300/30">
+                            ✨ Novo Estilo
+                          </span>
+                        )}
+                      </div>
 
                       {/* Badge de Nível / Status */}
                       <div className="absolute top-3 right-3">
@@ -837,8 +1004,8 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             </div>
 
             <div className="relative border-l-2 border-[var(--app-border)] ml-4 sm:ml-8 pl-6 sm:pl-8 space-y-8">
-              {MINIGAMES_CONFIG.map((game, idx) => {
-                const isUnlocked = isGameUnlocked(game.id, userLevel);
+              {allGamesList.map((game) => {
+                const isUnlocked = isGameUnlocked(game.id, userLevel, userUid);
                 const Icon = getMinigameIcon(game.iconName);
 
                 return (
@@ -1020,7 +1187,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-[var(--app-card)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text)] cursor-pointer"
                 >
                   <option value="all">Todos os Minigames</option>
-                  {MINIGAMES_CONFIG.map((g) => (
+                  {allGamesList.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.title}
                     </option>
@@ -1051,35 +1218,43 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--app-border)]">
-                  {leaderboardEntries.map((entry) => (
-                    <tr
-                      key={entry.userId}
-                      className={`hover:bg-[var(--app-card-secondary)]/40 transition ${
-                        entry.userId === userUid ? "bg-[var(--app-primary)]/10 font-bold" : ""
-                      }`}
-                    >
-                      <td className="py-3 px-4 text-center font-mono font-bold">
-                        {entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : entry.rank === 3 ? "🥉" : `#${entry.rank}`}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-full bg-[var(--app-primary)]/15 text-[var(--app-primary)] flex items-center justify-center font-bold text-xs">
-                            {entry.userName.charAt(0)}
-                          </div>
-                          <span className="font-bold text-[var(--app-text)]">{entry.userName}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-[var(--app-text-muted)] hidden sm:table-cell">
-                        {entry.campus || "IFES"}
-                      </td>
-                      <td className="py-3 px-4 text-center font-mono font-bold text-[var(--app-text)]">
-                        N{entry.level}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono font-black text-[var(--app-primary)]">
-                        {entry.score.toLocaleString()} pts
+                  {isLeaderboardLoading ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-xs text-[var(--app-text-muted)]">
+                        Carregando classificação...
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    leaderboardEntries.map((entry) => (
+                      <tr
+                        key={`${entry.userId}_${entry.gameId}_${entry.rank}`}
+                        className={`hover:bg-[var(--app-card-secondary)]/40 transition ${
+                          entry.userId === userUid ? "bg-[var(--app-primary)]/10 font-bold" : ""
+                        }`}
+                      >
+                        <td className="py-3 px-4 text-center font-mono font-bold">
+                          {entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : entry.rank === 3 ? "🥉" : `#${entry.rank}`}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-full bg-[var(--app-primary)]/15 text-[var(--app-primary)] flex items-center justify-center font-bold text-xs">
+                              {entry.userName.charAt(0)}
+                            </div>
+                            <span className="font-bold text-[var(--app-text)]">{entry.userName}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-[var(--app-text-muted)] hidden sm:table-cell">
+                          {entry.campus || "IFES"}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-[var(--app-text)]">
+                          N{entry.level}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-black text-[var(--app-primary)]">
+                          {entry.score.toLocaleString()} pts
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1115,9 +1290,10 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                       >
                         <Award className="w-5 h-5" />
                       </div>
-                      <span className="font-mono text-xs font-bold text-amber-500">
-                        🪙 +{ach.rewardCoins}
-                      </span>
+                      <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-amber-500">
+                        <span>🪙 +{ach.rewardCoins}</span>
+                        <span className="text-blue-500">• +{ach.rewardXp} XP</span>
+                      </div>
                     </div>
 
                     <h4 className="font-bold text-sm text-[var(--app-text)]">{ach.title}</h4>
@@ -1126,10 +1302,20 @@ export const GamesHub: React.FC<GamesHubProps> = ({
 
                   <div className="pt-2 border-t border-[var(--app-border)]/50">
                     {ach.isUnlocked ? (
-                      <span className="text-[11px] font-bold text-emerald-500 flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Desbloqueado!
-                      </span>
+                      ach.isClaimed ? (
+                        <span className="text-[11px] font-bold text-emerald-500 flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Recompensa Resgatada
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleClaimAchievement(ach.id)}
+                          className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+                        >
+                          Resgatar +{ach.rewardCoins} IF Coins
+                        </button>
+                      )
                     ) : (
                       <span className="text-[11px] font-mono text-[var(--app-text-muted)]">
                         Requisito: {ach.requirement}

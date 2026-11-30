@@ -37,6 +37,7 @@ import {
   loadUserCardInventory,
   saveUserCardInventory,
 } from "../../../features/cards/services/cardService";
+import { getAllCardsList } from "../../../features/cards/services/dynamicAlbumsGenerator";
 import { UserCardInventory } from "../../../features/cards/types";
 import { Button } from "../../ui/Button";
 
@@ -181,9 +182,11 @@ export const JogoTab: React.FC<JogoTabProps> = ({
     saveUserCardInventory(newInv, userUid);
   };
 
+  const totalDynamicCardsCount = getAllCardsList(userUid, cardInventory).length;
+
   const subNavItems = [
     { id: "eventos" as SubViewJogoId, label: "Live Events", icon: Flame, badge: "LIVE" },
-    { id: "album" as SubViewJogoId, label: "Álbum & Cartas", icon: Layers, badge: "90" },
+    { id: "album" as SubViewJogoId, label: "Álbum & Cartas", icon: Layers, badge: String(totalDynamicCardsCount) },
     { id: "trocas" as SubViewJogoId, label: "Trocas", icon: ArrowRightLeft },
     { id: "torneios" as SubViewJogoId, label: "Torneios & Ligas", icon: Trophy },
     { id: "temporada" as SubViewJogoId, label: "Temporada 1", icon: Compass },
@@ -270,6 +273,7 @@ export const JogoTab: React.FC<JogoTabProps> = ({
         {/* 2. ÁLBUM DE CARTAS E COLEÇÕES */}
         {activeSubView === "album" && (
           <CardsAlbumView
+            userUid={userUid}
             userCoins={user.coins ?? 250}
             userLevel={user.level || 1}
             inventory={cardInventory}

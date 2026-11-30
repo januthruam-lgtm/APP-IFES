@@ -21,6 +21,8 @@ import {
 import { UserProfile, TeamInfo, TeamMember } from "../../types";
 import confetti from "canvas-confetti";
 import { firestoreChatService, TeamMessageItem } from "../../services/firestoreChatService";
+import { getEnrolledAcademicCourses } from "../../features/games/services/avaGameContentService";
+import { getCoherentQuizQuestions, AcademicQuestionItem } from "../../features/games/services/academicGameBankService";
 
 interface GuildsBattlesTabProps {
   user: UserProfile;
@@ -54,6 +56,12 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
   const [chatMessage, setChatMessage] = useState("");
 
   // Battle State
+  const [enrolledCourses] = useState(() => getEnrolledAcademicCourses());
+  const [selectedBattleSubject, setSelectedBattleSubject] = useState<string>(
+    () => getEnrolledAcademicCourses()[0]?.name || ""
+  );
+  const [battleQuestions, setBattleQuestions] = useState<AcademicQuestionItem[]>([]);
+  const [battleNotice, setBattleNotice] = useState<string | null>(null);
   const [isBattling, setIsBattling] = useState(false);
   const [battleQuestionIdx, setBattleQuestionIdx] = useState(0);
   const [playerScore, setPlayerScore] = useState(0);
@@ -262,29 +270,24 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
     }, 2500);
   };
 
-  const battleQuestions = [
-    {
-      q: "Qual autor é o expoente da Teoria das Relações Humanas?",
-      opts: ["Elton Mayo", "Henry Ford", "Max Weber", "Frederick Taylor"],
-      correct: 0,
-    },
-    {
-      q: "Em Lógica, qual a negação de 'Todos os estudantes foram aprovados'?",
-      opts: [
-        "Pelo menos um estudante não foi aprovado",
-        "Nenhum estudante foi aprovado",
-        "Todos os estudantes foram reprovados",
-        "Metade dos estudantes foi reprovada",
-      ],
-      correct: 0,
-    },
-  ];
-
   const handleStartBattle = () => {
-    if (onConsumeEnergy && !onConsumeEnergy(5)) {
-      console.warn("Energia insuficiente para iniciar a batalha! Recarregue na Loja.");
+    setBattleNotice(null);
+    const subjectName = selectedBattleSubject || enrolledCourses[0]?.name || "";
+    const userId = user.id || user.uid || user.email || "local_user";
+    const res = subjectName ? getCoherentQuizQuestions(subjectName, "", 4, userId) : { questions: [] };
+    if (!res.questions || res.questions.length === 0) {
+      setBattleNotice(
+        "Não há conteúdos interpretados suficientes para esta disciplina. Sincronize o AVA ou envie materiais na aba Estudar."
+      );
       return;
     }
+
+    if (onConsumeEnergy && !onConsumeEnergy(5)) {
+      setBattleNotice("Energia insuficiente (requer 5 ⚡). Recarregue na Loja ou aguarde a regeneração.");
+      return;
+    }
+
+    setBattleQuestions(res.questions);
     setIsBattling(true);
     setBattleQuestionIdx(0);
     setPlayerScore(0);
@@ -293,18 +296,24 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
   };
 
   const handleAnswerBattle = (optIdx: number) => {
-    const isCorrect = optIdx === battleQuestions[battleQuestionIdx].correct;
-    if (isCorrect) setPlayerScore((s) => s + 50);
+    const currentQ = battleQuestions[battleQuestionIdx];
+    if (!currentQ) return;
+
+    const isCorrect = optIdx === currentQ.correctIndex;
+    const nextPlayerScore = playerScore + (isCorrect ? 50 : 0);
+    setPlayerScore(nextPlayerScore);
 
     const rivalCorrect = Math.random() > 0.4;
-    if (rivalCorrect) setRivalScore((s) => s + 50);
+    const nextRivalScore = rivalScore + (rivalCorrect ? 50 : 0);
+    setRivalScore(nextRivalScore);
 
     if (battleQuestionIdx + 1 < battleQuestions.length) {
       setBattleQuestionIdx((i) => i + 1);
     } else {
       setBattleFinished(true);
       if (onRewardXp) {
-        onRewardXp(isCorrect ? 50 : 20);
+        const xpEarned = nextPlayerScore > nextRivalScore ? 60 : nextPlayerScore === nextRivalScore ? 35 : 20;
+        onRewardXp(xpEarned);
       }
     }
   };
@@ -680,8 +689,27 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
               </div>
               <h3 className="text-xl font-black text-[var(--app-text)]">Batalha de Conhecimento 1v1</h3>
               <p className="text-xs text-[var(--app-text-muted)] leading-relaxed">
-                Desafie outros estudantes ou a IA do IFES em duelos rápidos de 2 perguntas. Custo: 5 energias.
+                Desafie outros estudantes ou a IA do IFES em duelos rápidos com questões reais das suas matérias. Custo: 5 energias.
               </p>
+              {enrolledCourses.length > 0 && (
+                <select
+                  value={selectedBattleSubject}
+                  onChange={(e) => {
+                    setSelectedBattleSubject(e.target.value);
+                    setBattleNotice(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] text-xs font-bold text-[var(--app-text)] outline-none cursor-pointer"
+                >
+                  {enrolledCourses.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {battleNotice && (
+                <p className="text-xs text-amber-500 font-semibold">{battleNotice}</p>
+              )}
               <button
                 onClick={handleStartBattle}
                 className="px-6 py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-xs inline-flex items-center gap-2 shadow-md transition cursor-pointer"
@@ -690,14 +718,19 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
                 <span>Encontrar Oponente (5 ⚡)</span>
               </button>
             </div>
-          ) : !battleFinished ? (
+          ) : !battleFinished && battleQuestions[battleQuestionIdx] ? (
             <div className="space-y-6">
               <div className="flex items-center justify-between p-4 bg-[var(--app-bg)] rounded-2xl border border-[var(--app-border)]">
                 <div className="text-left">
                   <p className="text-xs font-bold text-[var(--app-text)]">{user.name}</p>
                   <p className="text-lg font-black text-purple-500">{playerScore} pts</p>
                 </div>
-                <span className="text-xl font-black text-[var(--app-text-muted)]">VS</span>
+                <div className="text-center">
+                  <span className="text-xl font-black text-[var(--app-text-muted)] block">VS</span>
+                  <span className="text-[10px] font-mono text-[var(--app-text-muted)]">
+                    {battleQuestionIdx + 1}/{battleQuestions.length}
+                  </span>
+                </div>
                 <div className="text-right">
                   <p className="text-xs font-bold text-[var(--app-text)]">Adversário IFES</p>
                   <p className="text-lg font-black text-red-500">{rivalScore} pts</p>
@@ -705,12 +738,20 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
               </div>
 
               <div className="space-y-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-purple-500/10 text-purple-500 text-[10px] font-bold">
+                    {battleQuestions[battleQuestionIdx].courseName}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-lg bg-[var(--app-bg)] border border-[var(--app-border)] text-[10px] text-[var(--app-text-muted)]">
+                    {battleQuestions[battleQuestionIdx].topicName}
+                  </span>
+                </div>
                 <h4 className="text-sm sm:text-base font-bold text-[var(--app-text)]">
-                  {battleQuestions[battleQuestionIdx].q}
+                  {battleQuestions[battleQuestionIdx].question}
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {battleQuestions[battleQuestionIdx].opts.map((opt, i) => (
+                  {battleQuestions[battleQuestionIdx].options.map((opt, i) => (
                     <button
                       key={i}
                       onClick={() => handleAnswerBattle(i)}

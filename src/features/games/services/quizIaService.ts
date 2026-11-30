@@ -18,6 +18,8 @@ export interface QuizIaQuestion {
   explanation: string;
   category: string;
   difficulty?: string;
+  topic?: string;
+  referenceSource?: string;
   generatedAt?: string;
 }
 
@@ -161,7 +163,12 @@ export function isQuestionAlreadyAsked(
   return false;
 }
 
-import { getAcademicContextForSubject, getStudentWeaknessesLocal } from "./avaGameContentService";
+import {
+  getAcademicContextForSubject,
+  getStudentWeaknessesLocal,
+  getEnrolledAcademicCourses,
+  getTopicsForSubject,
+} from "./avaGameContentService";
 
 export type QuizDifficultyLevel = "Fácil" | "Intermediária" | "Médio" | "Difícil" | "Avançada";
 
@@ -198,10 +205,11 @@ export async function generateUnprecedentedQuizQuestions(params: {
   const excludeSnippets = localHistory.slice(0, 35).map((h) => h.question);
 
   // 2. Extrair contexto real dos conteúdos das matérias do IFES
-  const context = academicContext || getAcademicContextForSubject(subject).referenceSummary;
+  const ctxObj = getAcademicContextForSubject(subject);
+  const context = academicContext || ctxObj.referenceSummary;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4000);
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(`${getApiBaseUrl()}/api/quiz/generate-questions`, {
       method: "POST",
@@ -288,11 +296,13 @@ export async function generateSmartReviewQuiz(params: {
   const weaknesses = getStudentWeaknessesLocal(userId);
 
   if (weaknesses.length === 0) {
-    // Se o estudante não tiver erros registrados ainda, gera uma revisão geral da primeira disciplina
+    // Se o estudante não tiver erros registrados ainda, gera uma revisão geral da primeira disciplina matriculada
+    const firstCourse = getEnrolledAcademicCourses()[0]?.name || "Teoria Geral da Administração II";
+    const firstTopic = getTopicsForSubject(firstCourse)[0] || "";
     return generateUnprecedentedQuizQuestions({
       userId,
-      subject: "Teoria Geral da Administração II",
-      topic: "Conceitos Fundamentais e Processos",
+      subject: firstCourse,
+      topic: firstTopic,
       difficulty: "Intermediária",
       count,
       isReviewMode: true,

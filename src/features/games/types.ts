@@ -1,4 +1,4 @@
-export type MinigameId =
+export type CoreMinigameId =
   | "quiz_battle"
   | "memory_cards"
   | "word_master"
@@ -7,6 +7,30 @@ export type MinigameId =
   | "code_breaker"
   | "eco_challenge"
   | "business_tycoon";
+
+export type MinigameId = CoreMinigameId | (string & {});
+
+export type DynamicGameEngine =
+  | "quiz_duel"
+  | "memory_matrix"
+  | "word_forge"
+  | "speed_calc"
+  | "logic_gauntlet"
+  | "cipher_vault"
+  | "strategy_sim";
+
+export interface DynamicGameConfig {
+  engine: DynamicGameEngine;
+  styleArchetype: string;
+  subjectFocus: string;
+  timeLimitSeconds: number;
+  roundCount: number;
+  maxMistakes?: number;
+  scoreMultiplier: number;
+  difficultyTier: "Avançado" | "Mestre" | "Lendário";
+  generatedAt: string;
+  triggerReason: string;
+}
 
 export interface MinigameDefinition {
   id: MinigameId;
@@ -22,6 +46,8 @@ export interface MinigameDefinition {
   howToPlay: string[];
   rewardsDescription: string;
   estimatedDuration: string;
+  isDynamic?: boolean;
+  dynamicConfig?: DynamicGameConfig;
 }
 
 export const MINIGAMES_CONFIG: MinigameDefinition[] = [
@@ -227,6 +253,8 @@ export interface GameAchievement {
   rewardXp: number;
   isUnlocked: boolean;
   unlockedAt?: string;
+  isClaimed?: boolean;
+  claimedAt?: string;
 }
 
 export interface GameLeaderboardEntry {
@@ -249,11 +277,12 @@ export interface UserGamesProfile {
   coins: number;
   totalMatches: number;
   unlockedGames: MinigameId[];
-  personalBests: Record<MinigameId, number>;
+  personalBests: Record<string, number>;
   dailyCoinsEarnedToday: number;
   dailyCoinLimit: number;
   lastDailyResetDate: string;
   history: GameMatchRecord[];
   activeMissions: GameMission[];
   achievements: GameAchievement[];
+  dynamicGames?: MinigameDefinition[];
 }

@@ -296,9 +296,9 @@ export async function entrarComGoogle(): Promise<{
         ...dados,
         id: fbUser.uid,
         uid: fbUser.uid,
-        name: fbUser.displayName || dados.name || "Estudante",
+        name: dados.name || fbUser.displayName || "Estudante",
         email: fbUser.email || dados.email || "",
-        avatar: fbUser.photoURL || dados.avatar,
+        avatar: dados.avatar || fbUser.photoURL || undefined,
       };
       await setDoc(
         userDocRef,

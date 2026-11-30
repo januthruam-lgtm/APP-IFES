@@ -96,7 +96,7 @@ export const avaApiClient = {
     };
   },
 
-  async getCourseContents(courseId: string, campusUrl?: string, token?: string): Promise<AvaSection[]> {
+  async getCourseContents(courseId: string, campusUrl?: string, token?: string, courseName?: string): Promise<AvaSection[]> {
     try {
       const query = new URLSearchParams();
       if (campusUrl) query.append("campusUrl", campusUrl);
@@ -105,7 +105,7 @@ export const avaApiClient = {
       if (res.ok) {
         const data = await res.json();
         if (data && Array.isArray(data.sections) && data.sections.length > 0) {
-          return data.sections.map((s: any) => ({
+          const mappedSections: AvaSection[] = data.sections.map((s: any) => ({
             id: String(s.id || `sec-${Math.random()}`),
             name: s.name || "Tópico",
             summary: s.summary || "",
@@ -122,6 +122,11 @@ export const avaApiClient = {
               ? s.items
               : [],
           }));
+          try {
+            const { saveCachedCourseSections } = await import("./courseSync");
+            saveCachedCourseSections(courseId, courseName || "", mappedSections);
+          } catch {}
+          return mappedSections;
         }
       }
     } catch {

@@ -54,9 +54,11 @@ import { contarNaoLidas } from "../../../features/notificacoes/services/notifica
 import { NotificationSettingsModal } from "../../NotificationSettingsModal";
 import { ScreenErrorBoundary } from "../../ui/ScreenErrorBoundary";
 import { getSafeDisplayName, getSafeFullName, getSafeInitial, isMatriculaOuLogin } from "../../../utils/userDisplayName";
-import { Info, Copy, Check } from "lucide-react";
+import { Info, Copy, Check, Camera, X } from "lucide-react";
 import { FidelidadeView } from "../../../features/economia/components/FidelidadeView";
 import { StoreTab } from "../StoreTab";
+import { UserAvatar } from "../../ui/UserAvatar";
+import { ProfilePhotoPicker } from "../../ui/ProfilePhotoPicker";
 
 export type SecaoConfigId =
   | "menu"
@@ -147,8 +149,14 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
   const [nome, setNome] = useState(() => getSafeFullName(user, "Estudante"));
   const [apelido, setApelido] = useState(() => (user as any)?.nickname || (user as any)?.apelido || "");
   const [email, setEmail] = useState(() => user?.email || "");
+  const [avatarDraft, setAvatarDraft] = useState<string | undefined>(() => user?.avatar);
+  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [sucessoSalvar, setSucessoSalvar] = useState(false);
   const [copiedTechInfo, setCopiedTechInfo] = useState(false);
+
+  useEffect(() => {
+    setAvatarDraft(user?.avatar);
+  }, [user?.avatar]);
 
   // Monitora contagem de notificações não lidas
   useEffect(() => {
@@ -282,10 +290,16 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
     onSaveUser({
       name: nome,
       email: email,
+      avatar: avatarDraft || "",
       nickname: apelido.trim() || undefined,
     } as any);
     setSucessoSalvar(true);
     setTimeout(() => setSucessoSalvar(false), 3000);
+  };
+
+  const handleImmediateAvatarChange = (newAvatar: string | undefined) => {
+    setAvatarDraft(newAvatar);
+    onSaveUser({ avatar: newAvatar || "" });
   };
 
   const handleToggleTema = () => {
@@ -432,9 +446,13 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
             className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-gradient-to-r from-[var(--app-card)] to-[var(--app-card-secondary)]"
           >
             <div className="flex items-center gap-4 text-center sm:text-left">
-              <div className="w-16 h-16 rounded-full bg-[var(--app-primary)]/15 border-2 border-[var(--app-primary)] flex items-center justify-center text-2xl font-black text-[var(--app-primary)] shadow-sm">
-                {getSafeInitial(user)}
-              </div>
+              <UserAvatar
+                user={user}
+                size="lg"
+                showEditBadge
+                onClick={() => setIsPhotoModalOpen(true)}
+                title="Clique para colocar ou alterar sua foto de perfil"
+              />
               <div>
                 <div className="flex items-center gap-2 justify-center sm:justify-start">
                   <h2 className="text-xl font-black text-[var(--app-text)]">{getSafeFullName(user)}</h2>
@@ -458,16 +476,27 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
               </div>
             </div>
 
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setAbaPrincipal("config");
-                setSecaoAtiva("conta");
-              }}
-            >
-              Editar Perfil
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsPhotoModalOpen(true)}
+                className="flex items-center gap-1.5"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{user?.avatar ? "Trocar Foto" : "Foto de Perfil"}</span>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setAbaPrincipal("config");
+                  setSecaoAtiva("conta");
+                }}
+              >
+                Editar Perfil
+              </Button>
+            </div>
           </Card>
 
           {/* Barra de Experiência e Nível (100 Níveis) */}
@@ -672,9 +701,13 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
             className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-gradient-to-r from-[var(--app-card)] to-[var(--app-card-secondary)]"
           >
             <div className="flex items-center gap-4 text-center sm:text-left">
-              <div className="w-16 h-16 rounded-full bg-[var(--app-primary)]/15 border-2 border-[var(--app-primary)] flex items-center justify-center text-2xl font-black text-[var(--app-primary)]">
-                {getSafeInitial(user)}
-              </div>
+              <UserAvatar
+                user={user}
+                size="lg"
+                showEditBadge
+                onClick={() => setIsPhotoModalOpen(true)}
+                title="Alterar foto de perfil"
+              />
               <div>
                 <h2 className="text-xl font-black text-[var(--app-text)]">{getSafeFullName(user)}</h2>
                 <p className="text-xs text-[var(--app-text-muted)]">{user?.email || "Sem e-mail cadastrado"}</p>
@@ -763,6 +796,12 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
               <span>Dados salvos com sucesso!</span>
             </div>
           )}
+
+          <ProfilePhotoPicker
+            user={user}
+            currentAvatar={avatarDraft}
+            onChangeAvatar={handleImmediateAvatarChange}
+          />
 
           <div className="space-y-4">
             <Input
@@ -1159,6 +1198,46 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
         isOpen={isNotificationPrefsOpen}
         onClose={() => setIsNotificationPrefsOpen(false)}
       />
+
+      {/* Modal Rápido para Colocar/Alterar Foto de Perfil */}
+      {isPhotoModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsPhotoModalOpen(false)}
+        >
+          <div
+            className="bg-[var(--app-card)] text-[var(--app-text)] border border-[var(--app-border)] rounded-3xl shadow-2xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--app-border)]">
+              <div className="flex items-center gap-2">
+                <Camera className="w-5 h-5 text-[var(--app-primary)]" />
+                <h3 className="text-base font-black tracking-tight">Sua Foto de Perfil</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPhotoModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-[var(--app-bg)] hover:bg-[var(--app-border)] flex items-center justify-center text-[var(--app-text-muted)] cursor-pointer transition"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <ProfilePhotoPicker
+              user={user}
+              currentAvatar={avatarDraft}
+              onChangeAvatar={handleImmediateAvatarChange}
+            />
+
+            <div className="flex justify-end pt-1">
+              <Button variant="primary" size="sm" onClick={() => setIsPhotoModalOpen(false)}>
+                Concluir
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

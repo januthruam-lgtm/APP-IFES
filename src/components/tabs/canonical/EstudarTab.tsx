@@ -200,10 +200,15 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
         const sections = await avaApiClient.getCourseContents(
           currentCourse.id,
           user.ifesAccount?.campusUrl,
-          user.ifesAccount?.token
+          user.ifesAccount?.token,
+          currentCourse.title
         );
         if (mounted && Array.isArray(sections) && sections.length > 0) {
           setCourseContents(sections);
+          try {
+            const { saveCachedCourseSections } = await import("../../../utils/courseSync");
+            saveCachedCourseSections(currentCourse.id, currentCourse.title, sections);
+          } catch {}
         } else if (mounted) {
           // Conteúdo acadêmico padrão estruturado por tópicos da matéria
           setCourseContents([

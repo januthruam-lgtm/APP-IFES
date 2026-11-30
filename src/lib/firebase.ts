@@ -483,9 +483,13 @@ export async function getUserMoodleCreds(uid: string): Promise<StoredMoodleCreds
 export async function saveUserProfileToFirestore(uid: string, profile: any): Promise<void> {
   try {
     if (!uid) return;
+    const rawAvatar = typeof profile.avatar === "string" ? profile.avatar.trim() : "";
+    const safeAvatar = rawAvatar.length <= 160000 ? rawAvatar : "";
     const cleanProfile: Record<string, any> = {
       email: profile.email || "",
       name: profile.name || "",
+      nickname: typeof profile.nickname === "string" ? profile.nickname.slice(0, 60) : "",
+      avatar: safeAvatar,
       xp: profile.xp ?? 0,
       coins: profile.coins ?? 0,
       level: profile.level ?? 1,

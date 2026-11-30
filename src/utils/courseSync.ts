@@ -701,10 +701,7 @@ export function loadSyncedAssignments(): IfesAssignment[] {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) {
         return parsed.filter(
-          (a: any) =>
-            !a.courseId?.includes("tga202") &&
-            !a.courseId?.includes("gp201") &&
-            !a.courseName?.includes("Teoria Geral da Administração")
+          (a: any) => !isCourseExcluded({ id: a.courseId, name: a.courseName })
         );
       }
     }
@@ -1294,4 +1291,193 @@ export async function syncIfesMoodleCoursesWithDiagnostics(
     logs: getSyncDiagnosticLogs(),
     summary,
   };
+}
+
+/* ==========================================================================
+ *  CACHE PERSISTENTE DE CONTEÚDOS DE DISCIPLINAS DO AVA E MATERIAIS DE ESTUDO
+ * ========================================================================== */
+
+export interface CachedAvaSectionItem {
+  id: string;
+  name: string;
+  type: "resource" | "forum" | "assign" | "quiz" | "url" | string;
+  url?: string;
+  description?: string;
+  completed?: boolean;
+}
+
+export interface CachedAvaSection {
+  id: string;
+  name: string;
+  summary?: string;
+  items: CachedAvaSectionItem[];
+}
+
+export interface CachedCourseContentsRecord {
+  courseId: string;
+  courseName: string;
+  sections: CachedAvaSection[];
+  updatedAt: string;
+}
+
+export interface CustomStudyMaterialRecord {
+  id: string;
+  courseName: string;
+  title: string;
+  text: string;
+  sourceType: "pdf" | "file" | "text" | "note" | "quiz_file";
+  createdAt: string;
+}
+
+const STORAGE_AVA_COURSE_CONTENTS_KEY = "brain_studio_ava_course_contents_v1";
+const STORAGE_STUDY_MATERIALS_KEY = "brain_studio_study_materials_v1";
+
+let inMemoryCachedCourseSections: Record<string, CachedCourseContentsRecord> = {};
+let inMemoryCustomStudyMaterials: CustomStudyMaterialRecord[] = [];
+
+function hasBrowserStorage(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+function normalizeCourseMatchKey(value: string): string {
+  return (value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function loadAllCachedCourseSections(): Record<string, CachedCourseContentsRecord> {
+  if (!hasBrowserStorage()) {
+    return { ...inMemoryCachedCourseSections };
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_AVA_COURSE_CONTENTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+export function saveCachedCourseSections(
+  courseId: string,
+  courseName: string,
+  sections: CachedAvaSection[]
+): void {
+  if (!courseId || !Array.isArray(sections) || sections.length === 0) {
+    return;
+  }
+
+  try {
+    const all = loadAllCachedCourseSections();
+    const existing = all[courseId];
+    const nextRecord: CachedCourseContentsRecord = {
+      courseId,
+      courseName: courseName || existing?.courseName || "",
+      sections,
+      updatedAt: new Date().toISOString(),
+    };
+    all[courseId] = nextRecord;
+    inMemoryCachedCourseSections = all;
+
+    if (hasBrowserStorage()) {
+      localStorage.setItem(STORAGE_AVA_COURSE_CONTENTS_KEY, JSON.stringify(all));
+      window.dispatchEvent(
+        new CustomEvent("brain_studio:course_contents_cached", {
+          detail: { courseId, courseName: nextRecord.courseName, count: sections.length },
+        })
+      );
+    }
+  } catch (e) {
+    console.warn("Falha ao salvar cache de conteúdos do AVA:", e);
+  }
+}
+
+export function loadCachedCourseSections(
+  courseId: string,
+  courseName?: string
+): CachedAvaSection[] {
+  const all = loadAllCachedCourseSections();
+  if (courseId && all[courseId]?.sections?.length) {
+    return all[courseId].sections;
+  }
+  if (courseName) {
+    const target = normalizeCourseMatchKey(courseName);
+    for (const rec of Object.values(all)) {
+      const recNorm = normalizeCourseMatchKey(rec.courseName);
+      if (recNorm && (recNorm === target || recNorm.includes(target) || target.includes(recNorm))) {
+        if (rec.sections?.length) return rec.sections;
+      }
+    }
+  }
+  return [];
+}
+
+export function loadCustomStudyMaterials(courseName?: string): CustomStudyMaterialRecord[] {
+  let list: CustomStudyMaterialRecord[] = [];
+  if (!hasBrowserStorage()) {
+    list = [...inMemoryCustomStudyMaterials];
+  } else {
+    try {
+      const raw = localStorage.getItem(STORAGE_STUDY_MATERIALS_KEY);
+      if (!raw) return [];
+      const parsed: CustomStudyMaterialRecord[] = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      list = parsed;
+    } catch {
+      return [];
+    }
+  }
+
+  if (!courseName) return list;
+  const target = normalizeCourseMatchKey(courseName);
+  return list.filter((m) => {
+    const matNorm = normalizeCourseMatchKey(m.courseName);
+    return (
+      matNorm === target ||
+      (matNorm.length >= 4 && target.includes(matNorm)) ||
+      (target.length >= 4 && matNorm.includes(target))
+    );
+  });
+}
+
+export function saveCustomStudyMaterial(
+  courseName: string,
+  title: string,
+  text: string,
+  sourceType: CustomStudyMaterialRecord["sourceType"] = "text"
+): void {
+  if (!text?.trim()) {
+    return;
+  }
+  try {
+    const current = loadCustomStudyMaterials();
+    const record: CustomStudyMaterialRecord = {
+      id: `mat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      courseName: (courseName || "Geral").trim(),
+      title: (title || "Material de Estudo").trim(),
+      text: text.trim().slice(0, 12000),
+      sourceType,
+      createdAt: new Date().toISOString(),
+    };
+    const deduped = current.filter(
+      (m) => !(normalizeCourseMatchKey(m.courseName) === normalizeCourseMatchKey(record.courseName) && m.title === record.title)
+    );
+    const updated = [record, ...deduped].slice(0, 60);
+    inMemoryCustomStudyMaterials = updated;
+
+    if (hasBrowserStorage()) {
+      localStorage.setItem(STORAGE_STUDY_MATERIALS_KEY, JSON.stringify(updated));
+      window.dispatchEvent(
+        new CustomEvent("brain_studio:study_materials_updated", {
+          detail: { courseName: record.courseName, title: record.title },
+        })
+      );
+    }
+  } catch (e) {
+    console.warn("Falha ao salvar material de estudo customizado:", e);
+  }
 }

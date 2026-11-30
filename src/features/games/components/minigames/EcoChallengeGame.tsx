@@ -3,162 +3,238 @@ import {
   Leaf,
   DollarSign,
   Zap,
-  Bus,
   Heart,
-  RotateCcw,
   Volume2,
   VolumeX,
   Award,
   ChevronRight,
   AlertTriangle,
-  Building,
   CheckCircle2,
+  Sparkles,
 } from "lucide-react";
-import {
-  ECO_PROJECTS_POOL,
-  ECO_CRISIS_EVENTS,
-  EcoProjectChoice,
-  EcoCrisisEvent,
-} from "../../data/ecoProjects";
 import { gameAudio } from "../../audio";
 import { SessionResultPayload } from "../../services/gamesService";
 import { markAcademicItemAsPresented } from "../../services/academicGameBankService";
+import { getEnrolledAcademicCourses } from "../../services/avaGameContentService";
+import { AcademicTopicSelectorBar } from "../AcademicTopicSelectorBar";
+import {
+  getInterpretedSubjectPack,
+  EcoScenarioData,
+  EcoProjectChoice,
+  EcoCrisisEvent,
+} from "../../services/curriculumStore";
+import {
+  collectAllMaterialsForCourse,
+  synthesizeDeterministicSubjectPack,
+} from "../../services/curriculumPipelineService";
 
 interface EcoChallengeGameProps {
   userId: string;
   userName: string;
   sessionToken: string;
+  initialCourse?: string;
+  initialTopic?: string;
   onFinishGame: (payload: SessionResultPayload) => void;
   onExit: () => void;
 }
 
-interface CityIndicators {
-  orcamento: number; // R$
-  energiaLimpa: number; // 0 a 100%
-  meioAmbiente: number; // 0 a 100%
-  transporte: number; // 0 a 100%
-  qualidadeVida: number; // 0 a 100%
+interface SimulationIndicators {
+  orcamento: number;
+  ecoScore: number;
+  revScore: number;
+  satisfacao: number;
 }
 
 export const EcoChallengeGame: React.FC<EcoChallengeGameProps> = ({
   userId,
   sessionToken,
+  initialCourse,
+  initialTopic,
   onFinishGame,
   onExit,
 }) => {
-  const [currentYear, setCurrentYear] = useState<number>(1);
-  const TOTAL_YEARS = 10;
+  const enrolledCourses = getEnrolledAcademicCourses();
+  const [selectedCourse, setSelectedCourse] = useState<string>(
+    initialCourse ||
+      enrolledCourses.find((c) => c.name.toLowerCase().includes("log") || c.name.toLowerCase().includes("biol"))?.name ||
+      enrolledCourses[0]?.name ||
+      "Gestão da Produção, Logística e Serviços"
+  );
+  const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic || "");
 
-  const [indicators, setIndicators] = useState<CityIndicators>({
-    orcamento: 65000,
-    energiaLimpa: 30,
-    meioAmbiente: 40,
-    transporte: 25,
-    qualidadeVida: 45,
+  const [scenario, setScenario] = useState<EcoScenarioData | null>(null);
+  const [insufficientNotice, setInsufficientNotice] = useState<string | null>(null);
+
+  const [currentCycle, setCurrentCycle] = useState<number>(1);
+  const TOTAL_CYCLES = 6;
+
+  const [indicators, setIndicators] = useState<SimulationIndicators>({
+    orcamento: 6000,
+    ecoScore: 40,
+    revScore: 40,
+    satisfacao: 50,
   });
 
-  const [yearlyProjects, setYearlyProjects] = useState<EcoProjectChoice[]>([]);
-  const [selectedProjectsThisYear, setSelectedProjectsThisYear] = useState<string[]>([]);
+  const [cycleProjects, setCycleProjects] = useState<EcoProjectChoice[]>([]);
+  const [selectedProjectsThisCycle, setSelectedProjectsThisCycle] = useState<string[]>([]);
   const [currentCrisis, setCurrentCrisis] = useState<EcoCrisisEvent | null>(null);
+  const [crisisResolvedFeedback, setCrisisResolvedFeedback] = useState<string | null>(null);
   const [isFinished, setIsFinished] = useState<boolean>(false);
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(gameAudio.getMuted());
-  const [carbonSavedTotal, setCarbonSavedTotal] = useState<number>(0);
 
-  const generateYearProjects = () => {
-    const shuffled = [...ECO_PROJECTS_POOL].sort(() => Math.random() - 0.5);
-    setYearlyProjects(shuffled.slice(0, 3));
-    setSelectedProjectsThisYear([]);
+  const loadScenarioForCourse = (courseName: string) => {
+    let pack = getInterpretedSubjectPack(courseName);
+    if (!pack) {
+      const courseObj = enrolledCourses.find((c) => c.name === courseName) || {
+        id: `course_${courseName.toLowerCase().replace(/\s+/g, "_")}`,
+        name: courseName,
+        shortname: courseName.slice(0, 18),
+        code: "",
+        professor: "",
+        campus: "IFES",
+        progressPercent: 0,
+      };
+      const collected = collectAllMaterialsForCourse(courseObj);
+      pack = synthesizeDeterministicSubjectPack(courseObj, collected, null);
+    }
 
-    // Chance de 35% de evento climático a cada 2 anos
-    if (Math.random() < 0.45 && currentYear > 1 && currentYear < 9) {
-      const crisis = ECO_CRISIS_EVENTS[Math.floor(Math.random() * ECO_CRISIS_EVENTS.length)];
+    if (pack.insufficientContent || !pack.simulationPack?.ecoScenario?.projects?.length) {
+      setScenario(null);
+      setInsufficientNotice(
+        `Ainda não há conteúdo suficiente sincronizado ou enviado para "${courseName}" para montar projetos temáticos. Sincronize o AVA ou envie materiais na aba Estudar.`
+      );
+      return;
+    }
+
+    setInsufficientNotice(null);
+    setScenario(pack.simulationPack.ecoScenario);
+    setCurrentCycle(1);
+    setIndicators({
+      orcamento: 6000,
+      ecoScore: 40,
+      revScore: 40,
+      satisfacao: 50,
+    });
+    setIsFinished(false);
+    setSelectedProjectsThisCycle([]);
+    setCrisisResolvedFeedback(null);
+  };
+
+  useEffect(() => {
+    loadScenarioForCourse(selectedCourse);
+  }, [selectedCourse]);
+
+  useEffect(() => {
+    const onInterpreted = () => loadScenarioForCourse(selectedCourse);
+    window.addEventListener("brain_studio:curriculum_interpreted", onInterpreted);
+    return () => window.removeEventListener("brain_studio:curriculum_interpreted", onInterpreted);
+  }, [selectedCourse]);
+
+  useEffect(() => {
+    if (!scenario) return;
+    const pool = [...scenario.projects];
+    if (selectedTopic) {
+      pool.sort((a, b) => {
+        const aMatch = a.topicTag.toLowerCase().includes(selectedTopic.toLowerCase()) ? -1 : 1;
+        const bMatch = b.topicTag.toLowerCase().includes(selectedTopic.toLowerCase()) ? -1 : 1;
+        return aMatch - bMatch;
+      });
+    }
+    let rotatedPool = pool;
+    if (pool.length > 3) {
+      const offset = ((currentCycle - 1) * 2) % pool.length;
+      rotatedPool = [...pool.slice(offset), ...pool.slice(0, offset)];
+    }
+    setCycleProjects(rotatedPool.slice(0, 3));
+    setSelectedProjectsThisCycle([]);
+    setCrisisResolvedFeedback(null);
+
+    if (scenario.crises.length > 0 && currentCycle % 2 === 0) {
+      const crisis = scenario.crises[(currentCycle / 2 - 1) % scenario.crises.length];
       setCurrentCrisis(crisis);
     } else {
       setCurrentCrisis(null);
     }
-  };
-
-  useEffect(() => {
-    generateYearProjects();
-  }, [currentYear]);
+  }, [currentCycle, scenario, selectedTopic]);
 
   const handleToggleProject = (proj: EcoProjectChoice) => {
     gameAudio.playClick();
-    if (selectedProjectsThisYear.includes(proj.id)) {
-      setSelectedProjectsThisYear((prev) => prev.filter((id) => id !== proj.id));
+    if (selectedProjectsThisCycle.includes(proj.id)) {
+      setSelectedProjectsThisCycle((prev) => prev.filter((id) => id !== proj.id));
     } else {
-      if (selectedProjectsThisYear.length >= 2) return; // Limite de 2 por ano
-      if (indicators.orcamento < proj.cost) return; // Saldo insuficiente
-      setSelectedProjectsThisYear((prev) => [...prev, proj.id]);
+      if (selectedProjectsThisCycle.length >= 2) return;
+      if (indicators.orcamento < proj.cost) return;
+      setSelectedProjectsThisCycle((prev) => [...prev, proj.id]);
     }
   };
 
-  const handleAdvanceYear = () => {
+  const handleResolveCrisisOption = (opt: EcoCrisisEvent["options"][number]) => {
+    if (crisisResolvedFeedback) return;
+    const minCost = currentCrisis ? Math.min(...currentCrisis.options.map((o) => o.cost)) : 0;
+    if (opt.cost > indicators.orcamento && indicators.orcamento >= minCost) return;
+    gameAudio.playClick();
+    setIndicators((prev) => ({
+      orcamento: Math.max(0, prev.orcamento - opt.cost),
+      ecoScore: Math.min(100, Math.max(0, prev.ecoScore + opt.ecoImpact)),
+      revScore: Math.min(100, Math.max(0, prev.revScore + Math.round(opt.revImpact / 50))),
+      satisfacao: Math.min(100, Math.max(0, prev.satisfacao + opt.satImpact)),
+    }));
+    setCrisisResolvedFeedback(opt.feedback);
+  };
+
+  const isCrisisPending = Boolean(currentCrisis && !crisisResolvedFeedback);
+
+  const handleAdvanceCycle = () => {
+    if (isCrisisPending) return;
     gameAudio.playVictory();
 
-    // Aplica os projetos aprovados
-    let deltaOrcamento = 18000; // Receita anual de impostos/taxas sustentáveis do município
-    let deltaEnergia = 0;
-    let deltaMeioAmbiente = 0;
-    let deltaTransporte = 0;
-    let deltaQualidade = 0;
-    let carbonAdded = 0;
+    let deltaBudget = 1600;
+    let deltaEco = 0;
+    let deltaRev = 0;
+    let deltaSat = 0;
 
-    yearlyProjects.forEach((proj) => {
-      if (selectedProjectsThisYear.includes(proj.id)) {
-        deltaOrcamento += proj.deltas.orcamento;
-        deltaEnergia += proj.deltas.energiaLimpa;
-        deltaMeioAmbiente += proj.deltas.meioAmbiente;
-        deltaTransporte += proj.deltas.transporte;
-        deltaQualidade += proj.deltas.qualidadeVida;
-        carbonAdded += proj.carbonReducedTons;
+    cycleProjects.forEach((proj) => {
+      if (selectedProjectsThisCycle.includes(proj.id)) {
+        deltaBudget -= proj.cost;
+        deltaEco += proj.ecoGain;
+        deltaRev += Math.min(25, Math.max(5, Math.round(proj.revGain / 120)));
+        deltaSat += proj.satisfactionGain;
       }
     });
 
-    // Aplica crise se ativa
-    if (currentCrisis) {
-      if (currentCrisis.impactDeltas.orcamento) deltaOrcamento += currentCrisis.impactDeltas.orcamento;
-      if (currentCrisis.impactDeltas.energiaLimpa) deltaEnergia += currentCrisis.impactDeltas.energiaLimpa;
-      if (currentCrisis.impactDeltas.meioAmbiente) deltaMeioAmbiente += currentCrisis.impactDeltas.meioAmbiente;
-      if (currentCrisis.impactDeltas.qualidadeVida) deltaQualidade += currentCrisis.impactDeltas.qualidadeVida;
-    }
-
-    const nextIndicators: CityIndicators = {
-      orcamento: Math.max(0, indicators.orcamento + deltaOrcamento),
-      energiaLimpa: Math.min(100, Math.max(0, indicators.energiaLimpa + deltaEnergia)),
-      meioAmbiente: Math.min(100, Math.max(0, indicators.meioAmbiente + deltaMeioAmbiente)),
-      transporte: Math.min(100, Math.max(0, indicators.transporte + deltaTransporte)),
-      qualidadeVida: Math.min(100, Math.max(0, indicators.qualidadeVida + deltaQualidade)),
+    const nextIndicators: SimulationIndicators = {
+      orcamento: Math.max(0, indicators.orcamento + deltaBudget),
+      ecoScore: Math.min(100, Math.max(0, indicators.ecoScore + deltaEco)),
+      revScore: Math.min(100, Math.max(0, indicators.revScore + deltaRev)),
+      satisfacao: Math.min(100, Math.max(0, indicators.satisfacao + deltaSat)),
     };
 
     setIndicators(nextIndicators);
-    setCarbonSavedTotal((prev) => prev + carbonAdded);
 
-    if (selectedProjectsThisYear.length > 0) {
+    if (selectedProjectsThisCycle.length > 0) {
       markAcademicItemAsPresented(
         userId,
-        "Gestão da Produção, Logística e Serviços",
-        "Logística Reversa e Sustentabilidade",
+        selectedCourse,
+        selectedTopic || cycleProjects[0]?.topicTag || selectedCourse,
         "eco_project",
-        `Ano ${currentYear}: ${selectedProjectsThisYear.join(", ")}`
+        `Ciclo ${currentCycle}: ${selectedProjectsThisCycle.join(", ")}`
       );
     }
 
-    if (currentYear >= TOTAL_YEARS) {
-      // Conclui simulação
+    if (currentCycle >= TOTAL_CYCLES) {
       setIsFinished(true);
-      const avgIndicators = (nextIndicators.energiaLimpa + nextIndicators.meioAmbiente + nextIndicators.transporte + nextIndicators.qualidadeVida) / 4;
-      const finalScore = Math.round(avgIndicators * 6 + (nextIndicators.orcamento / 500));
+      const avg = (nextIndicators.ecoScore + nextIndicators.revScore + nextIndicators.satisfacao) / 3;
+      const finalScore = Math.round(avg * 6 + nextIndicators.orcamento / 80);
 
       onFinishGame({
         sessionToken,
         gameId: "eco_challenge",
         score: finalScore,
-        accuracyPercent: Math.round(avgIndicators),
-        extraNote: `Mandato de 10 anos concluído! Média verde: ${Math.round(avgIndicators)}%`,
+        accuracyPercent: Math.round(avg),
+        extraNote: `Simulação ${selectedCourse} concluída! Média: ${Math.round(avg)}%`,
       });
     } else {
-      setCurrentYear((prev) => prev + 1);
+      setCurrentCycle((prev) => prev + 1);
     }
   };
 
@@ -177,14 +253,14 @@ export const EcoChallengeGame: React.FC<EcoChallengeGameProps> = ({
             <Leaf className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">Eco Challenge • AVA IFES</h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3" />
-                LOG203 • Logística Reversa & Sustentabilidade
-              </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-bold text-base text-[var(--app-text)] leading-tight">
+                {scenario?.themeTitle || "Eco Challenge • AVA IFES"}
+              </h3>
             </div>
-            <span className="text-xs text-[var(--app-text-muted)]">Gestão Ambiental e Operações Sustentáveis nas Cadeias de Suprimentos</span>
+            <span className="text-xs text-[var(--app-text-muted)]">
+              {scenario?.subtitle || `Decisões estratégicas conectadas a ${selectedCourse}`}
+            </span>
           </div>
         </div>
 
@@ -207,203 +283,227 @@ export const EcoChallengeGame: React.FC<EcoChallengeGameProps> = ({
         </div>
       </div>
 
-      {/* Painel de Indicadores Vitais da Cidade */}
-      <div className="px-6 py-3 border-b border-[var(--app-border)] bg-[var(--app-bg)]/50 grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
-        <div className="p-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-card)]">
-          <div className="flex items-center gap-1.5 text-[var(--app-text-muted)] text-[11px]">
-            <DollarSign className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Orçamento</span>
-          </div>
-          <span className="font-mono font-black text-xs text-[var(--app-text)] block mt-0.5">
-            R$ {indicators.orcamento.toLocaleString()}
-          </span>
-        </div>
-
-        <div className={`p-2 rounded-xl border ${getIndicatorColor(indicators.energiaLimpa)}`}>
-          <div className="flex items-center gap-1.5 text-[11px]">
-            <Zap className="w-3.5 h-3.5" />
-            <span>Energia Limpa</span>
-          </div>
-          <span className="font-mono font-black text-xs block mt-0.5">{indicators.energiaLimpa}%</span>
-        </div>
-
-        <div className={`p-2 rounded-xl border ${getIndicatorColor(indicators.meioAmbiente)}`}>
-          <div className="flex items-center gap-1.5 text-[11px]">
-            <Leaf className="w-3.5 h-3.5" />
-            <span>Biodiversidade</span>
-          </div>
-          <span className="font-mono font-black text-xs block mt-0.5">{indicators.meioAmbiente}%</span>
-        </div>
-
-        <div className={`p-2 rounded-xl border ${getIndicatorColor(indicators.transporte)}`}>
-          <div className="flex items-center gap-1.5 text-[11px]">
-            <Bus className="w-3.5 h-3.5" />
-            <span>Transporte</span>
-          </div>
-          <span className="font-mono font-black text-xs block mt-0.5">{indicators.transporte}%</span>
-        </div>
-
-        <div className={`p-2 rounded-xl border ${getIndicatorColor(indicators.qualidadeVida)} col-span-2 sm:col-span-1`}>
-          <div className="flex items-center gap-1.5 text-[11px]">
-            <Heart className="w-3.5 h-3.5" />
-            <span>Qualidade de Vida</span>
-          </div>
-          <span className="font-mono font-black text-xs block mt-0.5">{indicators.qualidadeVida}%</span>
-        </div>
+      {/* Seletor Curricular AVA IFES */}
+      <div className="p-3 sm:p-4 border-b border-[var(--app-border)] bg-[var(--app-bg)]/60">
+        <AcademicTopicSelectorBar
+          selectedSubject={selectedCourse}
+          onSubjectChange={(subj) => {
+            setSelectedCourse(subj);
+            setSelectedTopic("");
+          }}
+          selectedTopic={selectedTopic}
+          onTopicChange={setSelectedTopic}
+          compact
+        />
       </div>
 
-      {!isFinished ? (
-        <div className="p-6 sm:p-8 space-y-6 flex-1 flex flex-col justify-between">
-          {/* Header do Ano */}
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="text-lg font-black text-[var(--app-text)]">
-                Ano {currentYear} de {TOTAL_YEARS} de Governança
-              </h4>
-              <p className="text-xs text-[var(--app-text-muted)]">
-                Aprove até 2 projetos prioritários para investir neste ciclo.
-              </p>
-            </div>
-            <span className="text-xs font-mono font-bold text-teal-600 bg-teal-500/10 border border-teal-500/30 px-3 py-1 rounded-full">
-              CO₂ Evitado: {carbonSavedTotal} ton
-            </span>
-          </div>
-
-          {/* Evento Climático Se Houver */}
-          {currentCrisis && (
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <h5 className="font-bold text-xs sm:text-sm text-[var(--app-text)]">{currentCrisis.title}</h5>
-                <p className="text-xs text-[var(--app-text-muted)]">{currentCrisis.description}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Cards dos 3 Projetos Disponíveis */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {yearlyProjects.map((proj) => {
-              const isSelected = selectedProjectsThisYear.includes(proj.id);
-              const canAfford = indicators.orcamento >= proj.cost;
-
-              return (
-                <div
-                  key={proj.id}
-                  onClick={() => canAfford && handleToggleProject(proj)}
-                  className={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between space-y-3 ${
-                    isSelected
-                      ? "bg-teal-500/10 border-teal-500 shadow-md ring-2 ring-teal-500/20"
-                      : canAfford
-                      ? "bg-[var(--app-card-secondary)]/50 border-[var(--app-border)] hover:border-teal-500/50"
-                      : "opacity-40 bg-[var(--app-card-secondary)]/30 border-[var(--app-border)] cursor-not-allowed"
-                  }`}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-[var(--app-card)] border border-[var(--app-border)] text-[var(--app-text-muted)]">
-                        {proj.tag}
-                      </span>
-                      {isSelected && <CheckCircle2 className="w-4 h-4 text-teal-500" />}
-                    </div>
-                    <h5 className="font-bold text-sm text-[var(--app-text)] leading-snug">
-                      {proj.title}
-                    </h5>
-                    <p className="text-xs text-[var(--app-text-muted)] line-clamp-3">
-                      {proj.description}
-                    </p>
-                  </div>
-
-                  {/* Impactos */}
-                  <div className="pt-2 border-t border-[var(--app-border)]/50 space-y-1 text-[11px] font-mono">
-                    <div className="flex justify-between text-[var(--app-text)]">
-                      <span>Custo:</span>
-                      <strong className="text-red-500">-R$ {proj.cost.toLocaleString()}</strong>
-                    </div>
-                    <div className="flex flex-wrap gap-1 text-[10px] text-teal-600 dark:text-teal-400 font-bold">
-                      {proj.deltas.energiaLimpa > 0 && <span>+Energia</span>}
-                      {proj.deltas.meioAmbiente > 0 && <span>+Verde</span>}
-                      {proj.deltas.transporte > 0 && <span>+Mobilidade</span>}
-                      {proj.deltas.qualidadeVida > 0 && <span>+Saúde</span>}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Botão de Avançar Ano */}
-          <div className="flex items-center justify-between pt-2">
-            <span className="text-xs text-[var(--app-text-muted)]">
-              Projetos selecionados: <strong>{selectedProjectsThisYear.length}/2</strong>
-            </span>
-            <button
-              onClick={handleAdvanceYear}
-              className="px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
-            >
-              <span>{currentYear < TOTAL_YEARS ? "Concluir Ano & Avançar" : "Finalizar Mandato"}</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+      {insufficientNotice || !scenario ? (
+        <div className="p-8 text-center">
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 max-w-lg mx-auto flex items-start gap-2.5 text-left">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{insufficientNotice}</span>
           </div>
         </div>
       ) : (
-        /* TELA DE FIM DE JOGO */
-        <div className="p-6 sm:p-8 space-y-6 text-center">
-          <div className="w-16 h-16 rounded-3xl bg-teal-500/15 border border-teal-500/30 text-teal-600 dark:text-teal-400 flex items-center justify-center mx-auto shadow-inner">
-            <Award className="w-8 h-8" />
+        <>
+          {/* Painel de Indicadores Dinâmicos */}
+          <div className="px-6 py-3 border-b border-[var(--app-border)] bg-[var(--app-bg)]/50 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="p-2.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-card)]">
+              <div className="flex items-center gap-1.5 text-[var(--app-text-muted)] text-[11px]">
+                <DollarSign className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Orçamento</span>
+              </div>
+              <span className="font-mono font-black text-xs text-[var(--app-text)] block mt-0.5">
+                R$ {indicators.orcamento.toLocaleString()}
+              </span>
+            </div>
+
+            <div className={`p-2.5 rounded-xl border ${getIndicatorColor(indicators.ecoScore)}`}>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <Leaf className="w-3.5 h-3.5" />
+                <span className="truncate">{scenario.ecoMetricLabel}</span>
+              </div>
+              <span className="font-mono font-black text-xs block mt-0.5">{indicators.ecoScore}%</span>
+            </div>
+
+            <div className={`p-2.5 rounded-xl border ${getIndicatorColor(indicators.revScore)}`}>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <Zap className="w-3.5 h-3.5" />
+                <span className="truncate">{scenario.revMetricLabel}</span>
+              </div>
+              <span className="font-mono font-black text-xs block mt-0.5">{indicators.revScore}%</span>
+            </div>
+
+            <div className={`p-2.5 rounded-xl border ${getIndicatorColor(indicators.satisfacao)}`}>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <Heart className="w-3.5 h-3.5" />
+                <span>Satisfação</span>
+              </div>
+              <span className="font-mono font-black text-xs block mt-0.5">{indicators.satisfacao}%</span>
+            </div>
           </div>
 
-          <div className="space-y-1">
-            <h4 className="text-2xl font-black text-[var(--app-text)]">Mandato Sustentável Concluído!</h4>
-            <p className="text-xs sm:text-sm text-[var(--app-text-muted)]">
-              Você completou os 10 anos de administração com saldo final e redução de {carbonSavedTotal} toneladas de carbono.
-            </p>
-          </div>
+          {!isFinished ? (
+            <div className="p-6 sm:p-8 space-y-6 flex-1 flex flex-col justify-between">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-lg font-black text-[var(--app-text)]">
+                    Ciclo {currentCycle} de {TOTAL_CYCLES} • {selectedCourse}
+                  </h4>
+                  <p className="text-xs text-[var(--app-text-muted)]">
+                    Selecione até 2 iniciativas alinhadas aos tópicos estudados para executar neste ciclo.
+                  </p>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-lg mx-auto">
-            <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
-              <span className="text-[10px] text-[var(--app-text-muted)] uppercase block">Energia</span>
-              <strong className="text-emerald-500 font-mono text-sm">{indicators.energiaLimpa}%</strong>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
-              <span className="text-[10px] text-[var(--app-text-muted)] uppercase block">Verde</span>
-              <strong className="text-emerald-500 font-mono text-sm">{indicators.meioAmbiente}%</strong>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
-              <span className="text-[10px] text-[var(--app-text-muted)] uppercase block">Transporte</span>
-              <strong className="text-emerald-500 font-mono text-sm">{indicators.transporte}%</strong>
-            </div>
-            <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
-              <span className="text-[10px] text-[var(--app-text-muted)] uppercase block">Vida</span>
-              <strong className="text-emerald-500 font-mono text-sm">{indicators.qualidadeVida}%</strong>
-            </div>
-          </div>
+              {currentCrisis && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h5 className="font-bold text-xs sm:text-sm text-[var(--app-text)]">{currentCrisis.title}</h5>
+                      <p className="text-xs text-[var(--app-text-muted)]">{currentCrisis.description}</p>
+                    </div>
+                  </div>
+                  {!crisisResolvedFeedback ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {currentCrisis.options.map((opt, idx) => {
+                        const minCost = Math.min(...currentCrisis.options.map((o) => o.cost));
+                        const disabledByBudget = opt.cost > indicators.orcamento && indicators.orcamento >= minCost;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={disabledByBudget}
+                            onClick={() => handleResolveCrisisOption(opt)}
+                            className="p-2.5 rounded-xl bg-[var(--app-card)] border border-[var(--app-border)] hover:border-amber-500 disabled:opacity-45 disabled:cursor-not-allowed text-left text-xs font-semibold text-[var(--app-text)] cursor-pointer transition"
+                          >
+                            {opt.label} {opt.cost > 0 ? `(R$ ${opt.cost})` : "(Sem custo)"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-[var(--app-card)] border border-emerald-500/30 text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>{crisisResolvedFeedback}</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
-          <div className="flex justify-center gap-3 pt-2">
-            <button
-              onClick={() => {
-                setCurrentYear(1);
-                setIndicators({
-                  orcamento: 65000,
-                  energiaLimpa: 30,
-                  meioAmbiente: 40,
-                  transporte: 25,
-                  qualidadeVida: 45,
-                });
-                setIsFinished(false);
-                setCarbonSavedTotal(0);
-              }}
-              className="px-4 py-2.5 rounded-xl border border-[var(--app-border)] text-xs font-bold text-[var(--app-text)] cursor-pointer"
-            >
-              Nova Simulação
-            </button>
-            <button
-              onClick={onExit}
-              className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
-            >
-              Voltar ao Hub
-            </button>
-          </div>
-        </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {cycleProjects.map((proj) => {
+                  const isSelected = selectedProjectsThisCycle.includes(proj.id);
+                  const canAfford = indicators.orcamento >= proj.cost;
+
+                  return (
+                    <div
+                      key={proj.id}
+                      onClick={() => canAfford && handleToggleProject(proj)}
+                      className={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between space-y-3 ${
+                        isSelected
+                          ? "bg-teal-500/10 border-teal-500 shadow-md ring-2 ring-teal-500/20"
+                          : canAfford
+                          ? "bg-[var(--app-card-secondary)]/50 border-[var(--app-border)] hover:border-teal-500/50"
+                          : "opacity-40 bg-[var(--app-card-secondary)]/30 border-[var(--app-border)] cursor-not-allowed"
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-[var(--app-card)] border border-[var(--app-border)] text-[var(--app-text-muted)] truncate">
+                            {proj.topicTag}
+                          </span>
+                          {isSelected && <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />}
+                        </div>
+                        <h5 className="font-bold text-sm text-[var(--app-text)] leading-snug">{proj.name}</h5>
+                        <p className="text-xs text-[var(--app-text-muted)] line-clamp-3">{proj.description}</p>
+                      </div>
+
+                      <div className="pt-2 border-t border-[var(--app-border)]/50 space-y-1 text-[11px] font-mono">
+                        <div className="flex justify-between text-[var(--app-text)]">
+                          <span>Investimento:</span>
+                          <strong className="text-red-500">-R$ {proj.cost.toLocaleString()}</strong>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-[10px] text-teal-600 dark:text-teal-400 font-bold">
+                          <span>+{proj.ecoGain} {scenario.ecoMetricLabel}</span>
+                          <span>+{proj.satisfactionGain} Satisfação</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <span className="text-xs text-[var(--app-text-muted)]">
+                  {isCrisisPending ? (
+                    <span className="text-amber-500 font-semibold">Resolva a ocorrência acima antes de avançar o ciclo.</span>
+                  ) : (
+                    <>
+                      Iniciativas selecionadas: <strong>{selectedProjectsThisCycle.length}/2</strong>
+                    </>
+                  )}
+                </span>
+                <button
+                  onClick={handleAdvanceCycle}
+                  disabled={isCrisisPending}
+                  className="px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
+                >
+                  <span>{currentCycle < TOTAL_CYCLES ? "Concluir Ciclo & Avançar" : "Finalizar Simulação"}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p-6 sm:p-8 space-y-6 text-center">
+              <div className="w-16 h-16 rounded-3xl bg-teal-500/15 border border-teal-500/30 text-teal-600 dark:text-teal-400 flex items-center justify-center mx-auto shadow-inner">
+                <Award className="w-8 h-8" />
+              </div>
+
+              <div className="space-y-1">
+                <h4 className="text-2xl font-black text-[var(--app-text)]">Simulação Concluída!</h4>
+                <p className="text-xs sm:text-sm text-[var(--app-text-muted)]">
+                  Você concluiu os {TOTAL_CYCLES} ciclos estratégicos em <strong>{selectedCourse}</strong>.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto">
+                <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
+                  <span className="text-[10px] text-[var(--app-text-muted)] uppercase block truncate">
+                    {scenario.ecoMetricLabel}
+                  </span>
+                  <strong className="text-emerald-500 font-mono text-sm">{indicators.ecoScore}%</strong>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
+                  <span className="text-[10px] text-[var(--app-text-muted)] uppercase block truncate">
+                    {scenario.revMetricLabel}
+                  </span>
+                  <strong className="text-emerald-500 font-mono text-sm">{indicators.revScore}%</strong>
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--app-card-secondary)] border border-[var(--app-border)]">
+                  <span className="text-[10px] text-[var(--app-text-muted)] uppercase block">Satisfação</span>
+                  <strong className="text-emerald-500 font-mono text-sm">{indicators.satisfacao}%</strong>
+                </div>
+              </div>
+
+              <div className="flex justify-center gap-3 pt-2">
+                <button
+                  onClick={() => loadScenarioForCourse(selectedCourse)}
+                  className="px-4 py-2.5 rounded-xl border border-[var(--app-border)] text-xs font-bold text-[var(--app-text)] cursor-pointer"
+                >
+                  Nova Simulação
+                </button>
+                <button
+                  onClick={onExit}
+                  className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Voltar ao Hub
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

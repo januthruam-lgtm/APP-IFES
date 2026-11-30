@@ -89,6 +89,10 @@ export const PdfGameGeneratorTab: React.FC<PdfGameGeneratorTabProps> = ({
     if (!inputText.trim()) return;
     setIsGenerating(true);
     try {
+      try {
+        const { saveCustomStudyMaterial } = await import("../../utils/courseSync");
+        saveCustomStudyMaterial(topicName, topicName, inputText, "text");
+      } catch {}
       const res = await fetch("/api/games/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -149,9 +153,16 @@ export const PdfGameGeneratorTab: React.FC<PdfGameGeneratorTabProps> = ({
     setGameOver(false);
   };
 
-  const handleQuizGeneratedFromFile = (quizData: { title: string; questions: any[] }) => {
+  const handleQuizGeneratedFromFile = async (quizData: { title: string; questions: any[] }) => {
     if (quizData.questions && quizData.questions.length > 0) {
       setTopicName(quizData.title);
+      try {
+        const { saveCustomStudyMaterial } = await import("../../utils/courseSync");
+        const digestText = quizData.questions
+          .map((q) => `${q.question} | ${q.explanation || ""}`)
+          .join("\n");
+        saveCustomStudyMaterial(quizData.title, quizData.title, digestText, "pdf");
+      } catch {}
       setQuizQuestions(quizData.questions.map((q, idx) => ({
         id: q.id || `file-q-${idx}`,
         question: q.question,

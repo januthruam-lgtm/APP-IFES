@@ -21,7 +21,7 @@ import {
 } from "../../../features/cards/services/cardService";
 import { UserCardInventory } from "../../../features/cards/types";
 import { loadUserChests } from "../../../features/chests/services/chestService";
-import { COLLECTIONS_DATA, CARDS_MAP } from "../../../features/cards/data/cardsData";
+import { getAllCardsMap } from "../../../features/cards/services/dynamicAlbumsGenerator";
 
 export interface ColecaoCanonicalTabProps {
   user: UserProfile;
@@ -83,7 +83,7 @@ export const ColecaoCanonicalTab: React.FC<ColecaoCanonicalTabProps> = ({
   };
 
   // Estatísticas da coleção
-  const totalCardsCount = Object.keys(CARDS_MAP).length;
+  const totalCardsCount = Object.keys(getAllCardsMap(userUid, inventory)).length;
   const ownedCardsCount = Object.keys(inventory.cards).filter(
     (id) => (inventory.cards[id] || 0) > 0
   ).length;
@@ -187,6 +187,7 @@ export const ColecaoCanonicalTab: React.FC<ColecaoCanonicalTabProps> = ({
       {/* Conteúdo da Sub-Aba Ativa */}
       {activeSubTab === "album" && (
         <CardsAlbumView
+          userUid={userUid}
           userCoins={userCoins}
           userLevel={userLevel}
           inventory={inventory}

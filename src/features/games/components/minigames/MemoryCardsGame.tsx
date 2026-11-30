@@ -69,9 +69,30 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(gameAudio.getMuted());
 
   const timerRef = useRef<any>(null);
+  const pendingTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const movesCountRef = useRef<number>(0);
+  const secondsElapsedRef = useRef<number>(0);
+
+  const scheduleTimer = (fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      pendingTimersRef.current.delete(id);
+      fn();
+    }, ms);
+    pendingTimersRef.current.add(id);
+    return id;
+  };
+
+  const clearPendingTimers = () => {
+    pendingTimersRef.current.forEach((id) => clearTimeout(id));
+    pendingTimersRef.current.clear();
+  };
+
+  const [insufficientNotice, setInsufficientNotice] = useState<string | null>(null);
 
   const initGame = async (ph: number, subject = selectedSubject, topic = selectedTopic) => {
+    clearPendingTimers();
     setIsLoadingPairs(true);
+    setInsufficientNotice(null);
     const pairCount = ph === 1 ? 6 : ph === 2 ? 8 : 10;
 
     let pairs: MemoryPair[] = [];
@@ -79,6 +100,7 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
       pairs = await fetchAcademicMemoryPairs({
         userId,
         subject,
+        topic,
         count: pairCount,
       });
     } catch {
@@ -96,6 +118,15 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
     }
 
     setIsLoadingPairs(false);
+
+    if (!pairs || pairs.length === 0) {
+      setCards([]);
+      setIsGameRunning(false);
+      setInsufficientNotice(
+        `Ainda não há pares conceituais suficientes para "${subject}". Sincronize o AVA ou importe materiais de estudo na aba Estudar.`
+      );
+      return;
+    }
 
     const cardList: CardItem[] = [];
     pairs.forEach((p, idx) => {
@@ -120,6 +151,8 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
     });
 
     const randomized = cardList.sort(() => Math.random() - 0.5);
+    movesCountRef.current = 0;
+    secondsElapsedRef.current = 0;
     setCards(randomized);
     setFlippedIndices([]);
     setMovesCount(0);
@@ -131,14 +164,21 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
 
   useEffect(() => {
     initGame(phase, selectedSubject, selectedTopic);
-    return () => clearInterval(timerRef.current);
+    return () => {
+      clearInterval(timerRef.current);
+      clearPendingTimers();
+    };
   }, [phase, selectedSubject, selectedTopic]);
 
   // Cronômetro
   useEffect(() => {
     if (!isGameRunning || isCompleted) return;
     timerRef.current = setInterval(() => {
-      setSecondsElapsed((prev) => prev + 1);
+      setSecondsElapsed((prev) => {
+        const next = prev + 1;
+        secondsElapsedRef.current = next;
+        return next;
+      });
     }, 1000);
     return () => clearInterval(timerRef.current);
   }, [isGameRunning, isCompleted]);
@@ -158,14 +198,16 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
     setFlippedIndices(newFlipped);
 
     if (newFlipped.length === 2) {
-      setMovesCount((prev) => prev + 1);
+      const nextMoves = movesCountRef.current + 1;
+      movesCountRef.current = nextMoves;
+      setMovesCount(nextMoves);
       const [firstIdx, secondIdx] = newFlipped;
       const card1 = newCards[firstIdx];
       const card2 = newCards[secondIdx];
 
       if (card1.pairId === card2.pairId && card1.type !== card2.type) {
         // MATCH!
-        setTimeout(() => {
+        scheduleTimer(() => {
           gameAudio.playCorrect();
           const matchedCards = [...newCards];
           matchedCards[firstIdx].isMatched = true;
@@ -178,19 +220,19 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
           const def = card1.type === "termB" ? card1.text : card2.text;
           markAcademicItemAsPresented(userId, selectedSubject, selectedTopic, "memory", `${term} - ${def}`);
           setMatchedToast(`Conceito Aprendido: "${term}" → ${def}`);
-          setTimeout(() => setMatchedToast(null), 4000);
+          scheduleTimer(() => setMatchedToast(null), 4000);
 
           setMatchesCount((prev) => prev + 1);
 
           // Verifica se todas as cartas da fase foram resolvidas
           const isAllPairsMatched = matchedCards.length > 0 && matchedCards.every((c) => c.isMatched);
           if (isAllPairsMatched) {
-            handlePhaseVictory();
+            handlePhaseVictory(matchedCards.length / 2, nextMoves);
           }
         }, 300);
       } else {
         // NO MATCH
-        setTimeout(() => {
+        scheduleTimer(() => {
           gameAudio.playWrong();
           const resetCards = [...newCards];
           resetCards[firstIdx].isFlipped = false;
@@ -202,25 +244,26 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
     }
   };
 
-  const handlePhaseVictory = () => {
+  const handlePhaseVictory = (totalPairsMatched: number, finalMoves: number) => {
     setIsCompleted(true);
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
     gameAudio.playVictory();
 
-    const totalPairs = cards.length / 2;
-    const efficiencyScore = Math.max(100, Math.round((totalPairs * 100) - (movesCount * 8) - (secondsElapsed * 2)));
+    const totalPairs = Math.max(1, totalPairsMatched || cards.length / 2);
+    const finalElapsed = secondsElapsedRef.current;
+    const efficiencyScore = Math.max(100, Math.round((totalPairs * 100) - (finalMoves * 8) - (finalElapsed * 2)));
 
     // Executa onFinishGame fora do ciclo de renderização do componente
-    setTimeout(() => {
+    scheduleTimer(() => {
       onFinishGame({
         sessionToken,
         gameId: "memory_cards",
         score: efficiencyScore,
-        movesCount,
+        movesCount: finalMoves,
         phasesCompleted: phase,
-        extraNote: `Fase ${phase} (${cards.length} cartas) em ${movesCount} movimentos`,
+        extraNote: `Fase ${phase} (${totalPairs * 2} cartas em ${selectedSubject}) em ${finalMoves} movimentos`,
       });
     }, 100);
   };
@@ -329,6 +372,15 @@ export const MemoryCardsGame: React.FC<MemoryCardsGameProps> = ({
         <div className="p-4 text-center text-xs text-[var(--app-text-muted)] flex items-center justify-center gap-2">
           <div className="w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
           <span>Carregando conceitos de {selectedSubject}...</span>
+        </div>
+      )}
+
+      {/* Aviso de conteúdo insuficiente */}
+      {insufficientNotice && !isLoadingPairs && (
+        <div className="p-6 text-center space-y-2">
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 max-w-lg mx-auto">
+            {insufficientNotice}
+          </div>
         </div>
       )}
 

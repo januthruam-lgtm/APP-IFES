@@ -52,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
             userId: user.email || user.name || "user-id",
             userName: user.name,
             level: user.level,
+            avatar: typeof user.avatar === "string" && user.avatar.length <= 160000 ? user.avatar : undefined,
             matricula: user.ifesAccount?.matricula || "",
             campus: user.ifesAccount?.campusName || "IFES",
           }),
@@ -71,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
         } catch {}
       }
     };
-  }, [user.name, user.level, user.email, user.ifesAccount?.matricula, user.ifesAccount?.campusName]);
+  }, [user.name, user.level, user.email, user.avatar, user.ifesAccount?.matricula, user.ifesAccount?.campusName]);
 
   const { t } = useTranslation();
 

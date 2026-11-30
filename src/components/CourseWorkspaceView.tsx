@@ -159,12 +159,19 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
       .getCourseContents(
         course.id,
         user.ifesAccount?.campusUrl,
-        user.ifesAccount?.token
+        user.ifesAccount?.token,
+        courseTitle
       )
-      .then((secs) => {
+      .then(async (secs) => {
         if (isMounted) {
           setCourseSections(secs || []);
           setIsLoadingSections(false);
+          if (Array.isArray(secs) && secs.length > 0) {
+            try {
+              const { saveCachedCourseSections } = await import("../utils/courseSync");
+              saveCachedCourseSections(course.id, courseTitle, secs);
+            } catch {}
+          }
         }
       })
       .catch(() => {
