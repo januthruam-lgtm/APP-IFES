@@ -37,7 +37,7 @@ service cloud.firestore {
     match /accountBindings/{bindingId} {
       allow list: if false;
       allow get: if true;
-      allow create: if bindingId.matches('^(email|mat)_[a-f0-9]{16,64}$')
+      allow create, update: if bindingId.matches('^(email|mat)_[a-f0-9]{16,64}$')
         && request.resource.data.keys().hasOnly(['canonicalUid', 'hasEmail', 'hasMatricula', 'updatedAt'])
         && request.resource.data.canonicalUid is string
         && request.resource.data.canonicalUid.size() > 0
@@ -45,23 +45,6 @@ service cloud.firestore {
         && request.resource.data.hasEmail is bool
         && request.resource.data.hasMatricula is bool
         && request.resource.data.updatedAt is number;
-      allow update: if bindingId.matches('^(email|mat)_[a-f0-9]{16,64}$')
-        && request.resource.data.keys().hasOnly(['canonicalUid', 'hasEmail', 'hasMatricula', 'updatedAt'])
-        && request.resource.data.canonicalUid is string
-        && request.resource.data.canonicalUid.size() > 0
-        && request.resource.data.canonicalUid.size() <= 128
-        && request.resource.data.hasEmail is bool
-        && request.resource.data.hasMatricula is bool
-        && request.resource.data.updatedAt is number
-        && (
-          request.resource.data.canonicalUid == resource.data.canonicalUid
-          || isAccountMember(resource.data.canonicalUid)
-          || (
-            resource.data.canonicalUid.matches('^ifes_.*')
-            && exists(/databases/$(database)/documents/users/$(resource.data.canonicalUid))
-            && get(/databases/$(database)/documents/users/$(resource.data.canonicalUid)).data.get('emailLower', '') == ''
-          )
-        );
       allow delete: if false;
     }
 

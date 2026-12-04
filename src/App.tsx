@@ -38,6 +38,7 @@ import { FlashcardsAnkiTab } from "./components/tabs/FlashcardsAnkiTab";
 import { StudyMethodsCentralTab } from "./components/tabs/StudyMethodsCentralTab";
 import { StudyRoomVirtualTab } from "./components/tabs/StudyRoomVirtualTab";
 import { WhatsAppChatModal } from "./components/chat/WhatsAppChatModal";
+import { ChatCenterModal } from "./components/chat/ChatCenterModal";
 import { OnlineUsersDrawer } from "./components/users/OnlineUsersDrawer";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { NativeTitleBar } from "./components/NativeTitleBar";
@@ -506,6 +507,13 @@ export default function App() {
   );
   const [selectedDeckForGames, setSelectedDeckForGames] = useState<string | null>(null);
   const [isOnlineUsersOpen, setIsOnlineUsersOpen] = useState(false);
+  const [isChatCenterOpen, setIsChatCenterOpen] = useState(false);
+  const [chatCenterInitialTarget, setChatCenterInitialTarget] = useState<{
+    type: "direct" | "group";
+    targetId: string;
+    targetName?: string;
+    targetAvatar?: string;
+  } | null>(null);
   const [activeChatTargetUser, setActiveChatTargetUser] = useState<{
     id: string;
     name: string;
@@ -619,12 +627,25 @@ export default function App() {
     currentTab,
   ]);
 
-  const handleOpenPrivateChatWithMember = useCallback(
-    (member: { id: string; name: string; avatar?: string; campus?: string; isOnline?: boolean }) => {
-      setActiveChatTargetUser(member);
+  const handleOpenChatCenter = useCallback(
+    (target?: { type: "direct" | "group"; targetId: string; targetName?: string; targetAvatar?: string }) => {
+      setChatCenterInitialTarget(target || null);
+      setIsChatCenterOpen(true);
       stopSpeaking();
     },
-    []
+    [stopSpeaking]
+  );
+
+  const handleOpenPrivateChatWithMember = useCallback(
+    (member: { id: string; name: string; avatar?: string; campus?: string; isOnline?: boolean }) => {
+      handleOpenChatCenter({
+        type: "direct",
+        targetId: member.id,
+        targetName: member.name,
+        targetAvatar: member.avatar,
+      });
+    },
+    [handleOpenChatCenter]
   );
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     try {
@@ -2041,6 +2062,7 @@ export default function App() {
         onOpenProfileSettings={() => setIsProfileSettingsOpen(true)}
         onOpenAvaConnect={() => setIsAvaConnectOpen(true)}
         onOpenOnlineUsers={() => setIsOnlineUsersOpen(true)}
+        onOpenChatCenter={() => handleOpenChatCenter()}
         onlineCount={onlineCount}
         onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
         onOpenNotificationSettings={() => setIsNotificationModalOpen(true)}
@@ -2350,8 +2372,20 @@ export default function App() {
         />
       )}
 
-      {/* WhatsApp-Style 1-on-1 Private Chat Modal */}
-      {activeChatTargetUser && (
+      {/* Central Completa de Chat & Grupos (Mensagens de Voz, Vídeo, Arquivos e Equipes) */}
+      {isChatCenterOpen && (
+        <ChatCenterModal
+          currentUser={user}
+          initialChat={chatCenterInitialTarget}
+          onClose={() => {
+            setIsChatCenterOpen(false);
+            setChatCenterInitialTarget(null);
+          }}
+        />
+      )}
+
+      {/* WhatsApp-Style 1-on-1 Private Chat Modal (Fallback direto) */}
+      {activeChatTargetUser && !isChatCenterOpen && (
         <WhatsAppChatModal
           currentUserId={getEffectiveUserId(user)}
           currentUserName={user.name || "Estudante"}

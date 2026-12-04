@@ -21,6 +21,7 @@ import {
 import { UserProfile, TeamInfo, TeamMember } from "../../types";
 import confetti from "canvas-confetti";
 import { firestoreChatService, TeamMessageItem } from "../../services/firestoreChatService";
+import { createRealEquipe, subscribeEquipes } from "../../features/equipes/equipesService";
 import { getEnrolledAcademicCourses } from "../../features/games/services/avaGameContentService";
 import { getCoherentQuizQuestions, AcademicQuestionItem } from "../../features/games/services/academicGameBankService";
 
@@ -88,9 +89,56 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
 
   useEffect(() => {
     fetchTeams();
-    const interval = setInterval(fetchTeams, 10000);
-    return () => clearInterval(interval);
-  }, []);
+    const unsubEquipes = subscribeEquipes((fireTeams) => {
+      if (fireTeams.length > 0) {
+        setTeams((prev) => {
+          const map = new Map<string, TeamInfo>();
+          prev.forEach((t) => map.set(t.id, t));
+          fireTeams.forEach((ft, idx) => {
+            const existing = map.get(ft.id);
+            map.set(ft.id, {
+              id: ft.id,
+              name: ft.nome,
+              tag: ft.tag,
+              badgeIcon: ft.badgeEmoji,
+              badgeColor: "#10b981",
+              description: ft.descricao,
+              type: "open",
+              minLevel: 1,
+              membersCount: ft.membros.length,
+              maxMembers: 50,
+              totalXp: ft.totalXp,
+              rank: idx + 1,
+              createdBy: ft.liderNome,
+              members: ft.membros.map((m) => ({
+                id: m,
+                name: m === user.name || m === user.email ? `${user.name} (Você)` : m,
+                role: m === ft.criadaPor ? "leader" : "member",
+                level: 1,
+                xpContributed: 50,
+                lastActive: "Agora",
+                isOnline: true,
+              })),
+              energyRequests: existing?.energyRequests || [],
+              chatMessages: existing?.chatMessages || [],
+              chestProgress: existing?.chestProgress || 0,
+              chestTarget: 500,
+              chestLevel: 1,
+              metasBau: [100, 250, 500],
+              resgatesBau: { nivel1: false, nivel2: false, nivel3: false },
+            });
+          });
+          return Array.from(map.values());
+        });
+      }
+    });
+
+    const interval = setInterval(fetchTeams, 15000);
+    return () => {
+      unsubEquipes();
+      clearInterval(interval);
+    };
+  }, [user.name, user.email]);
 
   const currentTeam = teams.find((t) => t.id === user.teamId);
 
@@ -126,33 +174,24 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
     if (!newTeamName.trim()) return;
 
     try {
-      const res = await fetch("/api/teams/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newTeamName.trim(),
-          tag: newTeamTag.trim().toUpperCase() || newTeamName.slice(0, 4).toUpperCase(),
-          description: newTeamDesc.trim() || "Equipe de estudos colaborativos.",
-          badgeIcon: newTeamEmoji,
-          badgeColor: "#10b981",
-          type: "open",
-          creatorName: user.name || "Estudante",
-          creatorId: user.email || user.name || "user-id",
-        }),
+      const nova = await createRealEquipe({
+        nome: newTeamName.trim(),
+        tag: newTeamTag.trim().toUpperCase() || newTeamName.slice(0, 4).toUpperCase(),
+        descricao: newTeamDesc.trim() || "Equipe de estudos colaborativos.",
+        badgeEmoji: newTeamEmoji,
+        userId: user.email || user.name || "user-id",
+        userName: user.name || "Estudante",
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setIsCreateModalOpen(false);
-        setNewTeamName("");
-        setNewTeamTag("");
-        setNewTeamDesc("");
-        if (onUpdateUserTeam) {
-          onUpdateUserTeam(data.team.id);
-        }
-        fetchTeams();
-        confetti({ particleCount: 70, spread: 60 });
+      setIsCreateModalOpen(false);
+      setNewTeamName("");
+      setNewTeamTag("");
+      setNewTeamDesc("");
+      if (onUpdateUserTeam) {
+        onUpdateUserTeam(nova.id);
       }
+      fetchTeams();
+      confetti({ particleCount: 70, spread: 60 });
     } catch (e) {
       console.warn("Failed to create team:", e);
     }

@@ -22,6 +22,7 @@ import {
   Sparkles,
   Award,
   ListTodo,
+  MessageSquare,
   Calendar,
   Timer,
   ChevronDown,
@@ -62,6 +63,7 @@ export interface AppShellProps {
   onOpenProfileSettings?: () => void;
   onOpenAvaConnect?: () => void;
   onOpenOnlineUsers?: () => void;
+  onOpenChatCenter?: () => void;
   onlineCount?: number;
   onOpenOfflineModal?: () => void;
   onOpenNotificationSettings?: () => void;
@@ -93,6 +95,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenProfileSettings,
   onOpenAvaConnect,
   onOpenOnlineUsers,
+  onOpenChatCenter,
   onlineCount = 1,
   onOpenOfflineModal,
   onOpenNotificationSettings,
@@ -518,6 +521,23 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               </button>
             )}
+
+            {onOpenChatCenter && (
+              <button
+                type="button"
+                onClick={onOpenChatCenter}
+                className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition cursor-pointer"
+                title="Abrir Chat e Grupos de Estudo"
+              >
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Chat & Grupos</span>
+                </div>
+                <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                  Ao vivo
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Menus Organizados por Grupos */}
@@ -707,6 +727,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenSearch={() => setSearchOpen(true)}
           onOpenNotifications={onOpenNotifications}
           unreadNotificationsCount={unreadNotificationsCount}
+          onOpenChatCenter={onOpenChatCenter}
           onOpenAllMenus={() => setAllMenusOpen(true)}
           onToggleTheme={onToggleTheme}
           themeMode={themeMode}

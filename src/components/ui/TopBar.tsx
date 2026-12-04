@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, Search, Bell, Zap, Coins, Menu, Compass, Sun, Moon, Settings, Building2 } from "lucide-react";
+import { ArrowLeft, Search, Bell, Zap, Coins, Menu, Compass, Sun, Moon, Settings, Building2, MessageSquare } from "lucide-react";
 import { UserProfile } from "../../types";
 import { UserAvatar } from "./UserAvatar";
 
@@ -14,6 +14,7 @@ export interface TopBarProps {
   onOpenWallet?: () => void;
   onOpenSearch?: () => void;
   onOpenNotifications?: () => void;
+  onOpenChatCenter?: () => void;
   onOpenAllMenus?: () => void;
   onToggleTheme?: () => void;
   themeMode?: "claro" | "escuro";
@@ -37,6 +38,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenWallet,
   onOpenSearch,
   onOpenNotifications,
+  onOpenChatCenter,
   onOpenAllMenus,
   onToggleTheme,
   themeMode = "claro",
@@ -158,6 +160,20 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label="Abrir busca global"
           >
             <Search className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Chat & Grupos em Tempo Real */}
+        {onOpenChatCenter && (
+          <button
+            type="button"
+            onClick={onOpenChatCenter}
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-card-secondary)] border border-transparent hover:border-[var(--app-border)] transition cursor-pointer shrink-0 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)]"
+            title="Chat & Grupos de Estudo"
+            aria-label="Abrir Chat e Grupos de Estudo"
+          >
+            <MessageSquare className="w-4 h-4 text-emerald-500" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5 animate-pulse" />
           </button>
         )}
 

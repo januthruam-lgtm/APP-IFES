@@ -14,16 +14,28 @@ import {
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
 
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  url: string;
+  type: "audio" | "video" | "image" | "file";
+  mimeType: string;
+  size: number;
+  duration?: number;
+}
+
 export interface DirectMessageItem {
   id: string;
   senderId: string;
   senderName: string;
+  senderAvatar?: string;
   receiverId: string;
   text: string;
   timestamp: number;
   timeFormatted?: string;
   status: "sent" | "delivered" | "read";
   readAt?: number;
+  attachment?: ChatAttachment;
 }
 
 export interface TeamMessageItem {
@@ -31,10 +43,12 @@ export interface TeamMessageItem {
   equipeId: string;
   autorId: string;
   autorName: string;
+  autorAvatar?: string;
   conteudo: string;
   createdAt: number;
   timeFormatted?: string;
   status?: "sent" | "delivered" | "read";
+  attachment?: ChatAttachment;
 }
 
 export interface TypingUser {
@@ -89,12 +103,14 @@ class FirestoreChatService {
             id: docSnap.id,
             senderId: data.senderId,
             senderName: data.senderName || "Estudante",
+            senderAvatar: data.senderAvatar,
             receiverId: data.receiverId,
             text: data.text || "",
             timestamp: data.timestamp || Date.now(),
             timeFormatted: data.timeFormatted || formatMsgTime(data.timestamp || Date.now()),
             status: data.status || "sent",
             readAt: data.readAt,
+            attachment: data.attachment || undefined,
           };
           msgs.push(item);
 
@@ -118,29 +134,43 @@ class FirestoreChatService {
   }
 
   /**
-   * Envia uma mensagem 1-a-1 no Firestore
+   * Envia uma mensagem 1-a-1 no Firestore com suporte a texto e anexos multimídia
    */
   async sendDirectMessage(params: {
     senderId: string;
     senderName: string;
+    senderAvatar?: string;
     receiverId: string;
-    text: string;
+    text?: string;
+    attachment?: ChatAttachment;
   }): Promise<DirectMessageItem> {
-    const { senderId, senderName, receiverId, text } = params;
+    const { senderId, senderName, senderAvatar, receiverId, text, attachment } = params;
     const chatId = getDirectChatId(senderId, receiverId);
     const messagesCol = collection(db, "directChats", chatId, "messages");
     const now = Date.now();
 
-    const newMsgData = {
+    const cleanText = (text || "").trim();
+    let previewText = cleanText;
+    if (!previewText && attachment) {
+      if (attachment.type === "audio") previewText = "🎵 Mensagem de voz";
+      else if (attachment.type === "video") previewText = "🎥 Vídeo";
+      else if (attachment.type === "image") previewText = "📷 Foto";
+      else previewText = `📄 ${attachment.name || "Arquivo anexo"}`;
+    }
+
+    const newMsgData: Record<string, any> = {
       senderId,
       senderName,
       receiverId,
-      text: text.trim(),
+      text: cleanText,
       timestamp: now,
       timeFormatted: formatMsgTime(now),
       status: "sent" as const,
       createdAt: serverTimestamp(),
     };
+
+    if (senderAvatar) newMsgData.senderAvatar = senderAvatar;
+    if (attachment) newMsgData.attachment = attachment;
 
     const docRef = await addDoc(messagesCol, newMsgData);
 
@@ -152,7 +182,7 @@ class FirestoreChatService {
         {
           id: chatId,
           participants: [senderId, receiverId],
-          lastMessage: text.trim(),
+          lastMessage: previewText,
           lastSenderId: senderId,
           updatedAt: now,
         },
@@ -165,7 +195,7 @@ class FirestoreChatService {
     return {
       id: docRef.id,
       ...newMsgData,
-    };
+    } as DirectMessageItem;
   }
 
   /**
@@ -271,10 +301,12 @@ class FirestoreChatService {
             equipeId: teamId,
             autorId: data.autorId || "user",
             autorName: data.autorName || "Estudante",
+            autorAvatar: data.autorAvatar,
             conteudo: data.conteudo || "",
             createdAt: data.createdAt || Date.now(),
             timeFormatted: data.timeFormatted || formatMsgTime(data.createdAt || Date.now()),
             status: data.status || "delivered",
+            attachment: data.attachment || undefined,
           });
         });
         onUpdate(msgs);
@@ -286,28 +318,85 @@ class FirestoreChatService {
   }
 
   /**
-   * Envia mensagem no chat da equipe
+   * Envia mensagem no chat da equipe com suporte a áudio, vídeo e outros anexos
    */
   async sendTeamMessage(params: {
     teamId: string;
     autorId: string;
     autorName: string;
-    conteudo: string;
+    autorAvatar?: string;
+    conteudo?: string;
+    attachment?: ChatAttachment;
   }): Promise<void> {
-    const { teamId, autorId, autorName, conteudo } = params;
+    const { teamId, autorId, autorName, autorAvatar, conteudo, attachment } = params;
     const messagesCol = collection(db, "equipes", teamId, "mensagens");
     const now = Date.now();
 
-    await addDoc(messagesCol, {
+    const cleanText = (conteudo || "").trim();
+    let previewText = cleanText;
+    if (!previewText && attachment) {
+      if (attachment.type === "audio") previewText = "🎵 Mensagem de voz";
+      else if (attachment.type === "video") previewText = "🎥 Vídeo";
+      else if (attachment.type === "image") previewText = "📷 Foto";
+      else previewText = `📄 ${attachment.name || "Arquivo anexo"}`;
+    }
+
+    const newMsgData: Record<string, any> = {
       equipeId: teamId,
       autorId,
       autorName,
-      conteudo: conteudo.trim(),
+      conteudo: cleanText,
       createdAt: now,
       timeFormatted: formatMsgTime(now),
       status: "delivered",
       serverTime: serverTimestamp(),
+    };
+
+    if (autorAvatar) newMsgData.autorAvatar = autorAvatar;
+    if (attachment) newMsgData.attachment = attachment;
+
+    await addDoc(messagesCol, newMsgData);
+
+    // Atualiza metadados da equipe para exibir última mensagem no feed de equipes
+    try {
+      const teamDocRef = doc(db, "equipes", teamId);
+      await setDoc(
+        teamDocRef,
+        {
+          updatedAt: now,
+          lastMessage: {
+            text: previewText,
+            senderName: autorName,
+            timestamp: now,
+          },
+        },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn("Aviso ao atualizar metadados da equipe:", e);
+    }
+  }
+
+  /**
+   * Faz upload de arquivo de áudio, vídeo, imagem ou documento para o servidor
+   */
+  async uploadAttachment(file: File | Blob, customName?: string): Promise<ChatAttachment> {
+    const formData = new FormData();
+    const filename = customName || (file instanceof File ? file.name : "gravacao_audio.webm");
+    formData.append("file", file, filename);
+
+    const res = await fetch("/api/chat/upload", {
+      method: "POST",
+      body: formData,
     });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error || "Falha no envio do anexo.");
+    }
+
+    const data = await res.json();
+    return data.attachment as ChatAttachment;
   }
 
   /**

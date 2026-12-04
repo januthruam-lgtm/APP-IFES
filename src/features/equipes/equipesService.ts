@@ -23,6 +23,12 @@ export interface RealEquipe {
   membros: string[];
   totalXp: number;
   createdAt: number;
+  updatedAt?: number;
+  lastMessage?: {
+    text: string;
+    senderName: string;
+    timestamp: number;
+  };
 }
 
 export const EQUIPES_COLLECTION = "equipes";
@@ -35,7 +41,7 @@ export function subscribeEquipes(
   onUpdate: (equipes: RealEquipe[]) => void
 ): () => void {
   const ref = collection(db, EQUIPES_COLLECTION);
-  const q = query(ref, orderBy("totalXp", "desc"));
+  const q = query(ref, orderBy("createdAt", "desc"));
 
   return onSnapshot(
     q,
@@ -54,6 +60,8 @@ export function subscribeEquipes(
           membros: Array.isArray(d.membros) ? d.membros : [d.criadaPor || "aluno"],
           totalXp: typeof d.totalXp === "number" ? d.totalXp : 0,
           createdAt: d.createdAt || Date.now(),
+          updatedAt: d.updatedAt,
+          lastMessage: d.lastMessage || undefined,
         });
       });
       onUpdate(list);
@@ -67,7 +75,7 @@ export function subscribeEquipes(
 }
 
 /**
- * Cria uma nova equipe real e salva no Firestore.
+ * Cria uma nova equipe real e salva no Firestore e na API para que apareça imediatamente para todos os usuários.
  */
 export async function createRealEquipe(params: {
   nome: string;
@@ -78,23 +86,50 @@ export async function createRealEquipe(params: {
   userName: string;
 }): Promise<RealEquipe> {
   const { nome, tag, descricao, badgeEmoji, userId, userName } = params;
+  const cleanTag = tag ? (tag.startsWith("#") ? tag.toUpperCase() : "#" + tag.toUpperCase()) : "#" + nome.slice(0, 4).toUpperCase();
   const equipeId = `equipe_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const ref = doc(db, EQUIPES_COLLECTION, equipeId);
 
   const novaEquipe: RealEquipe = {
     id: equipeId,
     nome: nome.trim(),
-    tag: tag.trim().toUpperCase().slice(0, 5),
-    descricao: descricao.trim(),
+    tag: cleanTag.slice(0, 6),
+    descricao: descricao.trim() || "Equipe colaborativa de estudos.",
     criadaPor: userId,
     liderNome: userName || "Estudante IFES",
     badgeEmoji: badgeEmoji || "⚔️",
     membros: [userId],
-    totalXp: 0,
+    totalXp: 100,
     createdAt: Date.now(),
+    updatedAt: Date.now(),
+    lastMessage: {
+      text: `Equipe "${nome.trim()}" criada por ${userName || "Estudante"}!`,
+      senderName: "Sistema",
+      timestamp: Date.now(),
+    },
   };
 
+  // Grava no Firestore para sincronização em tempo real universal
   await setDoc(ref, novaEquipe);
+
+  // Também replica no endpoint /api/teams/create para compatibilidade com o servidor
+  try {
+    await fetch("/api/teams/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: novaEquipe.nome,
+        tag: novaEquipe.tag,
+        description: novaEquipe.descricao,
+        badgeIcon: novaEquipe.badgeEmoji,
+        creatorName: novaEquipe.liderNome,
+        creatorId: novaEquipe.criadaPor,
+      }),
+    });
+  } catch (err) {
+    console.warn("Aviso ao sincronizar equipe com a API backend:", err);
+  }
+
   return novaEquipe;
 }
 

@@ -121,6 +121,15 @@ interface StoredPrivateMessage {
   timestamp: number;
   time: string;
   status: "sent" | "delivered" | "read";
+  attachment?: {
+    id: string;
+    name: string;
+    url: string;
+    type: "audio" | "video" | "image" | "file";
+    mimeType: string;
+    size: number;
+    duration?: number;
+  };
 }
 const privateChatStore = new Map<string, StoredPrivateMessage[]>();
 
@@ -1863,6 +1872,177 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
     return [userA, userB].sort().join("__");
   }
 
+  // Configuração de Armazenamento Local de Anexos do Chat (Áudio, Vídeo, Imagens e Documentos)
+  const CHAT_UPLOADS_DIR = path.join(process.cwd(), "uploads", "chat");
+  try {
+    if (!fs.existsSync(CHAT_UPLOADS_DIR)) {
+      fs.mkdirSync(CHAT_UPLOADS_DIR, { recursive: true });
+    }
+  } catch (err) {
+    console.warn("Aviso ao criar diretório de uploads do chat:", err);
+  }
+
+  const chatStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      cb(null, CHAT_UPLOADS_DIR);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || "";
+      const baseRaw = path.basename(file.originalname, ext);
+      const safeBase = (baseRaw || "anexo").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32);
+      const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      cb(null, `${safeBase}_${uniqueSuffix}${ext}`);
+    },
+  });
+
+  const chatUpload = multer({
+    storage: chatStorage,
+    limits: { fileSize: 35 * 1024 * 1024 }, // 35 MB para suportar vídeos curtos e áudios com folga
+  });
+
+  function detectChatAttachmentType(mime: string, filename: string): "audio" | "video" | "image" | "file" {
+    const m = (mime || "").toLowerCase();
+    const ext = path.extname(filename).toLowerCase();
+    if (m.startsWith("audio/") || [".mp3", ".wav", ".ogg", ".m4a", ".aac", ".weba"].includes(ext)) {
+      return "audio";
+    }
+    if (m.startsWith("video/") || [".mp4", ".webm", ".mov", ".mkv", ".avi"].includes(ext)) {
+      return "video";
+    }
+    if (m.startsWith("image/") || [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"].includes(ext)) {
+      return "image";
+    }
+    return "file";
+  }
+
+  // Upload de anexos de chat (áudio gravado, vídeo, imagens ou documentos)
+  app.post("/api/chat/upload", chatUpload.single("file"), (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Nenhum arquivo enviado." });
+      }
+
+      const file = req.file;
+      const attType = detectChatAttachmentType(file.mimetype, file.originalname);
+      const mediaUrl = `/api/chat/media/${encodeURIComponent(file.filename)}`;
+
+      return res.json({
+        success: true,
+        attachment: {
+          id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          name: file.originalname,
+          url: mediaUrl,
+          type: attType,
+          mimeType: file.mimetype || "application/octet-stream",
+          size: file.size,
+        },
+      });
+    } catch (err: any) {
+      console.error("Erro no upload do chat:", err);
+      return res.status(500).json({ error: err?.message || "Falha ao processar arquivo." });
+    }
+  });
+
+  // Streaming de áudio e vídeo com suporte a HTTP Range (Permite seek suave e reprodução imediata)
+  app.get("/api/chat/media/:filename", (req, res) => {
+    try {
+      const filename = path.basename(req.params.filename);
+      const filePath = path.join(CHAT_UPLOADS_DIR, filename);
+
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ error: "Mídia não encontrada." });
+      }
+
+      const stat = fs.statSync(filePath);
+      const fileSize = stat.size;
+      const range = req.headers.range;
+
+      const ext = path.extname(filename).toLowerCase();
+      const mimeTypes: Record<string, string> = {
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".ogg": "audio/ogg",
+        ".m4a": "audio/mp4",
+        ".weba": "audio/webm",
+        ".webm": "video/webm",
+        ".mp4": "video/mp4",
+        ".mov": "video/quicktime",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".svg": "image/svg+xml",
+        ".pdf": "application/pdf",
+        ".txt": "text/plain; charset=utf-8",
+        ".doc": "application/msword",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".zip": "application/zip",
+      };
+
+      const contentType = mimeTypes[ext] || "application/octet-stream";
+
+      if (range) {
+        const parts = range.replace(/bytes=/, "").split("-");
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+
+        if (start >= fileSize || end >= fileSize) {
+          res.status(416).set("Content-Range", `bytes */${fileSize}`);
+          return res.end();
+        }
+
+        const chunksize = end - start + 1;
+        const fileStream = fs.createReadStream(filePath, { start, end });
+
+        res.writeHead(206, {
+          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": chunksize,
+          "Content-Type": contentType,
+        });
+
+        fileStream.pipe(res);
+      } else {
+        res.writeHead(200, {
+          "Content-Length": fileSize,
+          "Content-Type": contentType,
+          "Accept-Ranges": "bytes",
+        });
+
+        fs.createReadStream(filePath).pipe(res);
+      }
+    } catch (err: any) {
+      console.warn("Erro ao servir mídia do chat:", err);
+      return res.status(500).json({ error: "Erro interno ao reproduzir arquivo." });
+    }
+  });
+
+  // Lista de estudantes autênticos da plataforma (sem contas falsas ou bots)
+  app.get("/api/chat/users", (req, res) => {
+    const list = Array.from(activeClientsMap.values())
+      .filter((c) => {
+        const n = (c.name || "").trim();
+        return n !== "" && n !== "Estudante" && !n.toLowerCase().includes("bot");
+      })
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        level: c.level || 1,
+        avatar: c.avatar,
+        matricula: c.matricula && !c.matricula.includes("IFES-Estudante") ? c.matricula : undefined,
+        campus: c.campus || "IFES",
+        courseName: c.courseName,
+        isOnline: true,
+        lastSeen: c.lastSeen || Date.now(),
+      }));
+
+    return res.json({
+      success: true,
+      users: list,
+    });
+  });
+
   // Real-time WhatsApp-style Private Chat API
   app.get("/api/chat/messages/:userA/:userB", (req, res) => {
     const { userA, userB } = req.params;
@@ -1872,8 +2052,8 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
   });
 
   app.post("/api/chat/send", (req, res) => {
-    const { senderId, senderName, receiverId, text } = req.body;
-    if (!senderId || !receiverId || !text || !text.trim()) {
+    const { senderId, senderName, receiverId, text, attachment } = req.body;
+    if (!senderId || !receiverId || (!text?.trim() && !attachment)) {
       return res.status(400).json({ error: "Parâmetros de mensagem inválidos." });
     }
 
@@ -1891,10 +2071,11 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
       senderId,
       senderName: senderName || "Colega IFES",
       receiverId,
-      text: text.trim(),
+      text: (text || "").trim(),
       timestamp: Date.now(),
       time: formattedTime,
       status: "sent",
+      attachment: attachment || undefined,
     };
 
     const list = privateChatStore.get(chatId)!;
