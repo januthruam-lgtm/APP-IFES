@@ -28,6 +28,7 @@ import { getPetStageInfo } from "../../../utils/petEvolution";
 import { useAccessibility } from "../../../lib/accessibility";
 import { Button } from "../../../components/ui/Button";
 import { ProgressBar } from "../../../components/ui/ProgressBar";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 export type PetCareSection = "cuidar" | "mascotes" | "evolucao";
 
@@ -435,7 +436,11 @@ export const PetCarePage: React.FC<PetCarePageProps> = ({
             </h1>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <HorizontalScrollMenu
+            className="w-full sm:w-auto min-w-0"
+            innerClassName="flex items-center gap-1.5"
+            ariaLabel="Seções de cuidados com o mascote"
+          >
             {[
               { id: "cuidar" as PetCareSection, label: "Cuidar & Status", icon: Heart },
               { id: "mascotes" as PetCareSection, label: "Trocar & Adotar", icon: Sparkles },
@@ -459,7 +464,7 @@ export const PetCarePage: React.FC<PetCarePageProps> = ({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollMenu>
         </div>
       </div>
 

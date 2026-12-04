@@ -18,6 +18,7 @@ import {
 import { CidadeTema } from "../types";
 import { CIDADES_DATA, obterCidadePorId } from "../data/cidadesData";
 import { EstadoCidadeUsuario } from "../services/cidadeService";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface MenuExclusivoVilaModalProps {
   isOpen: boolean;
@@ -120,11 +121,16 @@ export const MenuExclusivoVilaModal: React.FC<MenuExclusivoVilaModalProps> = ({
 
         {/* Abas do Menu da Vila */}
         <div className="px-5 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <HorizontalScrollMenu
+            className="flex-1 min-w-0"
+            innerClassName="flex items-center gap-1.5"
+            buttonClassName="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 transition cursor-pointer disabled:opacity-25 disabled:pointer-events-none"
+            ariaLabel="Abas do menu da vila"
+          >
             <button
               type="button"
               onClick={() => setAbaAtiva("vilas")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
                 abaAtiva === "vilas"
                   ? "bg-amber-500 text-slate-950 font-black shadow-md"
                   : "bg-slate-800 text-slate-300 hover:text-white"
@@ -137,7 +143,7 @@ export const MenuExclusivoVilaModal: React.FC<MenuExclusivoVilaModalProps> = ({
             <button
               type="button"
               onClick={() => setAbaAtiva("monumentos")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
                 abaAtiva === "monumentos"
                   ? "bg-amber-500 text-slate-950 font-black shadow-md"
                   : "bg-slate-800 text-slate-300 hover:text-white"
@@ -150,7 +156,7 @@ export const MenuExclusivoVilaModal: React.FC<MenuExclusivoVilaModalProps> = ({
             <button
               type="button"
               onClick={() => setAbaAtiva("recompensas")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
                 abaAtiva === "recompensas"
                   ? "bg-amber-500 text-slate-950 font-black shadow-md"
                   : "bg-slate-800 text-slate-300 hover:text-white"
@@ -159,7 +165,7 @@ export const MenuExclusivoVilaModal: React.FC<MenuExclusivoVilaModalProps> = ({
               <Award className="w-3.5 h-3.5" />
               <span>Prêmios de Conclusão</span>
             </button>
-          </div>
+          </HorizontalScrollMenu>
 
           <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-950 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold shrink-0">
             <span>🪙 {saldoMoedas}</span>
@@ -167,7 +173,7 @@ export const MenuExclusivoVilaModal: React.FC<MenuExclusivoVilaModalProps> = ({
         </div>
 
         {/* Conteúdo da Aba */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
+        <div className="p-5 overflow-y-auto space-y-4 flex-1 min-h-0 custom-scrollbar overscroll-contain">
           {/* Aba 1: Mapa e Álbum de Vilas */}
           {abaAtiva === "vilas" && (
             <div className="space-y-3">

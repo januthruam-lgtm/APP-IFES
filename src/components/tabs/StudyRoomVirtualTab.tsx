@@ -23,6 +23,7 @@ import {
   firestoreChatService,
   TeamMessageItem,
 } from "../../services/firestoreChatService";
+import { HorizontalScrollMenu } from "../ui/HorizontalScrollMenu";
 
 interface StudyRoomVirtualTabProps {
   user: UserProfile;
@@ -277,7 +278,11 @@ export const StudyRoomVirtualTab: React.FC<StudyRoomVirtualTabProps> = ({
         </div>
 
         {/* Seletor de Sala */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        <HorizontalScrollMenu
+          className="w-full md:w-auto min-w-0"
+          innerClassName="flex items-center gap-1.5 pb-1"
+          ariaLabel="Seleção de sala de estudo"
+        >
           {PRESET_ROOMS.map((room) => (
             <button
               key={room.id}
@@ -291,7 +296,7 @@ export const StudyRoomVirtualTab: React.FC<StudyRoomVirtualTabProps> = ({
               {room.name.replace("Sala ", "").replace("Lab ", "")}
             </button>
           ))}
-        </div>
+        </HorizontalScrollMenu>
       </div>
 
       {/* Grid Principal: Bloco de Foco (Esquerda) + Bloco Social (Direita) */}
@@ -495,7 +500,7 @@ export const StudyRoomVirtualTab: React.FC<StudyRoomVirtualTabProps> = ({
           {/* CONTEÚDO: CHAT EM TEMPO REAL */}
           {activeSideTab === "chat" && (
             <div className="flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-4 space-y-3">
                 {firestoreMessages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center p-6 text-neutral-400 space-y-2">
                     <MessageSquare className="w-8 h-8 opacity-40 text-[var(--app-primary)]" />
@@ -586,7 +591,7 @@ export const StudyRoomVirtualTab: React.FC<StudyRoomVirtualTabProps> = ({
 
           {/* CONTEÚDO: LISTA DE COLEGAS EM FOCO */}
           {activeSideTab === "focusers" && (
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-4 space-y-3">
               {/* Seu próprio status */}
               <div className="p-3.5 rounded-2xl bg-[var(--app-primary)]/10 border border-[var(--app-primary)]/30 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">

@@ -64,6 +64,58 @@ if (typeof window !== "undefined") {
   testFirestoreConnection().catch(() => {});
 }
 
+export enum OperationType {
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error("Firestore Error: ", JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
 // ==========================================
 // 1. PRESENCE (Heartbeat real-time)
 // ==========================================
@@ -480,13 +532,42 @@ export async function getUserMoodleCreds(uid: string): Promise<StoredMoodleCreds
 // ==========================================
 // 6. USER PROFILE PERSISTENCE IN FIRESTORE
 // ==========================================
+function stripUndefinedValues(value: any): any {
+  if (Array.isArray(value)) {
+    return value.filter((v) => v !== undefined).map(stripUndefinedValues);
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedValues(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 export async function saveUserProfileToFirestore(uid: string, profile: any): Promise<void> {
+  const path = `users/${uid}`;
   try {
-    if (!uid) return;
+    if (!uid || uid === "local_user" || uid === "local-user" || uid === "local-student") return;
     const rawAvatar = typeof profile.avatar === "string" ? profile.avatar.trim() : "";
     const safeAvatar = rawAvatar.length <= 160000 ? rawAvatar : "";
-    const cleanProfile: Record<string, any> = {
-      email: profile.email || "",
+    const emailRaw = String(profile.email || profile.ifesAccount?.email || "").trim();
+    const emailLower = emailRaw && emailRaw.includes("@") && emailRaw.toLowerCase() !== "estudante@ifes.edu.br" ? emailRaw.toLowerCase() : "";
+    const matriculaRaw = String(profile.ifesAccount?.matricula || profile.ifesAccount?.username || profile.matricula || "").trim();
+    const matriculaNorm = matriculaRaw.toLowerCase().replace(/\s+/g, "");
+
+    const cleanProfile: Record<string, any> = stripUndefinedValues({
+      ...profile,
+      canonicalUid: profile.canonicalUid || uid,
+      id: profile.id || uid,
+      uid: profile.uid || uid,
+      email: emailRaw,
+      emailLower,
+      matricula: matriculaRaw,
+      matriculaNorm,
       name: profile.name || "",
       nickname: typeof profile.nickname === "string" ? profile.nickname.slice(0, 60) : "",
       avatar: safeAvatar,
@@ -499,38 +580,50 @@ export async function saveUserProfileToFirestore(uid: string, profile: any): Pro
       activeTheme: profile.activeTheme || "paper",
       selectedCourseId: profile.selectedCourseId || "",
       updatedAt: Date.now(),
-    };
+    });
+
     if (profile.ifesAccount) {
-      cleanProfile.ifesAccount = {
+      cleanProfile.ifesAccount = stripUndefinedValues({
         connected: Boolean(profile.ifesAccount.connected),
         username: profile.ifesAccount.username || "",
         fullname: profile.ifesAccount.fullname || "",
         campusUrl: profile.ifesAccount.campusUrl || "",
         campusName: profile.ifesAccount.campusName || "",
         matricula: profile.ifesAccount.matricula || "",
+        email: profile.ifesAccount.email || emailRaw,
+        department: profile.ifesAccount.department || "",
+        city: profile.ifesAccount.city || "",
+        userPictureUrl: profile.ifesAccount.userPictureUrl || "",
         lastSync: profile.ifesAccount.lastSync || "",
-      };
+      });
     }
-    if (profile.pet) {
-      cleanProfile.pet = profile.pet;
-    }
+
     const ref = doc(db, "users", uid);
     await setDoc(ref, cleanProfile, { merge: true });
-  } catch (err) {
+  } catch (err: any) {
+    if (String(err?.code || "").includes("permission-denied")) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
     console.warn("[Firebase Profile] Save error:", err);
   }
 }
 
 export async function getUserProfileFromFirestore(uid: string): Promise<any | null> {
+  const path = `users/${uid}`;
   try {
-    if (!uid) return null;
+    if (!uid || uid === "local_user" || uid === "local-user" || uid === "local-student") return null;
     const ref = doc(db, "users", uid);
     const snap = await getDoc(ref);
     if (snap.exists()) {
       return snap.data();
     }
     return null;
-  } catch (err) {
+  } catch (err: any) {
+    if (String(err?.code || "").includes("permission-denied")) {
+      try {
+        handleFirestoreError(err, OperationType.GET, path);
+      } catch {}
+    }
     console.warn("[Firebase Profile] Get error:", err);
     return null;
   }

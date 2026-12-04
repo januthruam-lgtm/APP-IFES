@@ -24,6 +24,7 @@ import { IFES_CAMPUSES_LIST, IfesCampusOption } from "../../data/ifesCampuses";
 import { avaConnectionManager, AvaCredentialsInput } from "../../utils/avaConnectionManager";
 import { extractCoursesFromAvaText, isMockOrPlaceholderCourse, saveSyncedCourses } from "../../utils/courseSync";
 import confetti from "canvas-confetti";
+import { getEffectiveUserId } from "../../utils/userUtils";
 
 interface AvaConnectModalProps {
   isOpen: boolean;
@@ -70,7 +71,7 @@ export const AvaConnectModal: React.FC<AvaConnectModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       const loadSaved = async () => {
-        const userId = user.id || user.uid || "local-student";
+        const userId = getEffectiveUserId(user);
         const stored = await avaConnectionManager.getStoredCredentials(userId);
         if (stored) {
           if (stored.campusUrl) {
@@ -116,21 +117,12 @@ export const AvaConnectModal: React.FC<AvaConnectModalProps> = ({
     : currentCampusObj?.name || "IFES - Cefor (AVA3)";
   const effectiveCampusUrl = isCustomCampus ? customCampusUrl.trim() : selectedCampusUrl;
 
-  const handleQuickFillRuam = () => {
-    setSelectedCampusUrl("https://ava3.cefor.ifes.edu.br");
-    setIsCustomCampus(false);
-    setUsername("20241IFES0482");
-    setPassword("");
-    setIsPermanent(true);
-    setErrorMessage(null);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const userUid = user.id || user.uid || "local-student";
+    const userUid = getEffectiveUserId(user);
 
     if (authMode === "paste") {
       if (!pastedText.trim()) {
@@ -174,7 +166,8 @@ export const AvaConnectModal: React.FC<AvaConnectModalProps> = ({
           fullname: user.ifesAccount?.fullname || user.name,
           campusUrl: effectiveCampusUrl,
           campusName,
-          matricula: username || user.ifesAccount?.matricula || "20241IFES0482",
+          matricula: username || user.ifesAccount?.matricula || "",
+          email: user.email || user.ifesAccount?.email || "",
           lastSync: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
 
@@ -262,7 +255,7 @@ export const AvaConnectModal: React.FC<AvaConnectModalProps> = ({
 
   const handleDisconnect = async () => {
     if (confirm("Deseja realmente desconectar seu perfil do AVA IFES?")) {
-      const userUid = user.id || user.uid || "local-student";
+      const userUid = getEffectiveUserId(user);
       await avaConnectionManager.clearCredentials(userUid);
       if (onDisconnect) {
         onDisconnect();
@@ -566,15 +559,6 @@ export const AvaConnectModal: React.FC<AvaConnectModalProps> = ({
 
             {/* Botão de Submissão */}
             <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={handleQuickFillRuam}
-                disabled={isLoading}
-                className="py-3 px-4 rounded-xl bg-[var(--app-bg)] hover:bg-[var(--app-card-secondary)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] text-xs font-bold transition border border-[var(--app-border)] cursor-pointer text-center"
-              >
-                Preencher dados de Ruam Januth
-              </button>
-
               <button
                 type="button"
                 onClick={() => {

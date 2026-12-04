@@ -159,10 +159,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Busca Global"
-        className="relative z-10 w-full max-w-xl bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-150"
+        className="relative z-10 w-full max-w-xl max-h-[85dvh] bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-150"
       >
         {/* Search Input Bar */}
-        <div className="p-3.5 sm:p-4 border-b border-[var(--app-border)] flex items-center gap-3">
+        <div className="p-3.5 sm:p-4 border-b border-[var(--app-border)] flex items-center gap-3 shrink-0">
           <Search className="w-5 h-5 text-[var(--app-text-muted)] shrink-0 ml-1" />
           <input
             ref={inputRef}
@@ -185,7 +185,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="p-2 sm:p-3 max-h-[60vh] overflow-y-auto space-y-1">
+        <div className="p-2 sm:p-3 flex-1 min-h-0 max-h-[60vh] overflow-y-auto custom-scrollbar overscroll-contain space-y-1">
           {searchResults.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--app-text-muted)]">
               Nenhum resultado encontrado para &quot;{query}&quot;. Tente outro termo.
@@ -245,7 +245,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Footer shortcuts */}
-        <div className="px-4 py-2.5 bg-[var(--app-card-secondary)]/50 border-t border-[var(--app-border)] flex items-center justify-between text-[11px] text-[var(--app-text-muted)] select-none">
+        <div className="px-4 py-2.5 bg-[var(--app-card-secondary)]/50 border-t border-[var(--app-border)] flex items-center justify-between text-[11px] text-[var(--app-text-muted)] select-none shrink-0">
           <div className="flex items-center gap-2">
             <span>↑↓ para navegar</span>
             <span>·</span>

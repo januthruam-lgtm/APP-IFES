@@ -31,6 +31,7 @@ import { Chip } from "../../../components/ui/Chip";
 import { Card } from "../../../components/ui/Card";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { Skeleton } from "../../../components/ui/Skeleton";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface CentralNotificacoesViewProps {
   uid: string;
@@ -235,7 +236,7 @@ export const CentralNotificacoesView: React.FC<CentralNotificacoesViewProps> = (
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <HorizontalScrollMenu innerClassName="flex items-center gap-2 pb-1" ariaLabel="Filtros de notificações">
           <Chip
             label={t("notificacoes.filtro_todas", "Todas")}
             selected={filtroStatus === "todas" && filtroTipo === "todos"}
@@ -269,7 +270,7 @@ export const CentralNotificacoesView: React.FC<CentralNotificacoesViewProps> = (
             onClick={() => setFiltroTipo(filtroTipo === "bau" ? "todos" : "bau")}
             size="sm"
           />
-        </div>
+        </HorizontalScrollMenu>
       </div>
 
       {/* Conteúdo com Agrupamento por Dia */}

@@ -16,6 +16,7 @@ import {
 import { TournamentDefinition, TournamentLeaderboardEntry, LeagueTier } from "../types";
 import { LEAGUES_CONFIG, TOURNAMENTS_CONFIG } from "../data/tournamentsData";
 import { fetchTournamentLeaderboard } from "../services/tournamentService";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface TournamentViewProps {
   userCoins: number;
@@ -49,17 +50,20 @@ export const TournamentView: React.FC<TournamentViewProps> = ({
   return (
     <div className="space-y-6">
       {/* SELETOR DOS 6 TORNEIOS */}
-      <div className="overflow-x-auto pb-2 scrollbar-none">
-        <div className="flex items-center gap-2.5 min-w-max">
+      <HorizontalScrollMenu
+        innerClassName="flex items-center gap-2.5 pb-2"
+        buttonClassName="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-700 transition cursor-pointer disabled:opacity-25 disabled:pointer-events-none"
+        ariaLabel="Seletor de torneios"
+      >
           {TOURNAMENTS_CONFIG.map((t) => {
             const isSelected = t.id === activeTournament.id;
             return (
               <button
                 key={t.id}
                 onClick={() => setSelectedTournamentId(t.id)}
-                className={`px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all ${
+                className={`px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
                   isSelected
-                    ? "bg-white text-slate-950 shadow-lg scale-105"
+                    ? "bg-white text-slate-950 shadow-lg scale-[1.02]"
                     : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
                 }`}
               >
@@ -68,8 +72,7 @@ export const TournamentView: React.FC<TournamentViewProps> = ({
               </button>
             );
           })}
-        </div>
-      </div>
+      </HorizontalScrollMenu>
 
       {/* HERO BANNER DO TORNEIO ATIVO */}
       <div

@@ -118,7 +118,7 @@ export function getTemaAtual(): TemaTipo {
 /**
  * Aplica o tema diretamente nas variáveis CSS do DOM e sincroniza theme-color e StatusBar nativa.
  */
-export function aplicarTema(tema: TemaTipo): void {
+export function aplicarTema(tema: TemaTipo, options?: { silent?: boolean }): void {
   if (typeof document === "undefined") return;
 
   const root = document.documentElement;
@@ -182,6 +182,10 @@ export function aplicarTema(tema: TemaTipo): void {
   try {
     localStorage.setItem("tema", tema);
   } catch {}
+
+  if (!options?.silent && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("brainstudio:theme-changed", { detail: { themeMode: tema } }));
+  }
 
   // 3. Atualizar Status Bar no Android/iOS via Capacitor
   if (Capacitor.isPluginAvailable("StatusBar")) {

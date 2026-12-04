@@ -18,6 +18,7 @@ import {
 import confetti from "canvas-confetti";
 import { TrackModule, AnswerVerificationResult } from "../types";
 import { speakText } from "../utils/speech";
+import { HorizontalScrollMenu } from "./ui/HorizontalScrollMenu";
 
 interface LessonStepState {
   selectedOption: number | null;
@@ -281,7 +282,11 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         </div>
 
         {/* Step Indicator Pills */}
-        <div className="px-6 py-2.5 bg-[var(--app-card-secondary)] border-b border-[var(--app-border)] flex items-center gap-2 overflow-x-auto text-xs shrink-0">
+        <HorizontalScrollMenu
+          className="px-6 py-2.5 bg-[var(--app-card-secondary)] border-b border-[var(--app-border)] text-xs shrink-0"
+          innerClassName="flex items-center gap-2"
+          ariaLabel="Etapas da aula"
+        >
           <span className="text-[10px] text-[var(--app-text-muted)] uppercase font-bold tracking-wider shrink-0">
             Etapas:
           </span>
@@ -319,10 +324,10 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               </button>
             );
           })}
-        </div>
+        </HorizontalScrollMenu>
 
         {/* Modal Scrollable Body */}
-        <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1">
+        <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1 min-h-0 custom-scrollbar overscroll-contain">
           {/* Validation Error Alert Banner */}
           {validationWarning && (
             <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs sm:text-sm flex items-start gap-3 animate-in fade-in duration-200">

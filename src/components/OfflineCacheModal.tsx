@@ -124,7 +124,7 @@ export const OfflineCacheModal: React.FC<OfflineCacheModalProps> = ({
         className="bg-[var(--app-card)] text-[var(--app-text)] border border-[var(--app-border)] w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
       >
         {/* Modal Header */}
-        <div className="p-6 border-b border-[var(--app-border)] flex items-center justify-between bg-[var(--app-card-secondary)]">
+        <div className="p-6 border-b border-[var(--app-border)] flex items-center justify-between bg-[var(--app-card-secondary)] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[var(--app-primary)]/15 border border-[var(--app-primary)]/30 flex items-center justify-center text-[var(--app-primary)]">
               <Database className="w-5 h-5" />
@@ -167,7 +167,7 @@ export const OfflineCacheModal: React.FC<OfflineCacheModalProps> = ({
         </div>
 
         {/* Navigation Sub-Tabs */}
-        <div className="flex items-center gap-2 px-6 pt-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)]">
+        <div className="flex items-center gap-2 px-6 pt-4 border-b border-[var(--app-border)] bg-[var(--app-card-secondary)] overflow-x-auto custom-scrollbar shrink-0">
           <button
             onClick={() => setActiveTab("overview")}
             className={`pb-3 px-3 text-xs font-bold transition border-b-2 flex items-center gap-1.5 cursor-pointer ${
@@ -201,7 +201,7 @@ export const OfflineCacheModal: React.FC<OfflineCacheModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 custom-scrollbar">
+        <div className="p-6 overflow-y-auto space-y-6 flex-1 min-h-0 custom-scrollbar overscroll-contain">
           {syncFeedback && (
             <div className="p-3.5 bg-[var(--app-success)]/10 border border-[var(--app-success)]/30 rounded-2xl flex items-center gap-2.5 text-xs text-[var(--app-success)] animate-in fade-in">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -393,7 +393,7 @@ export const OfflineCacheModal: React.FC<OfflineCacheModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)] flex items-center justify-between text-xs text-[var(--app-text-muted)]">
+        <div className="p-4 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)] flex items-center justify-between text-xs text-[var(--app-text-muted)] shrink-0">
           <div className="flex items-center gap-2">
             <Info className="w-3.5 h-3.5" />
             <span className="text-[11px]">

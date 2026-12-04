@@ -109,9 +109,13 @@ export interface CollectibleCard {
 export interface UserProfile {
   id?: string;
   uid?: string;
+  canonicalUid?: string;
+  linkedAuthUids?: string[];
   email: string;
   name: string;
+  nickname?: string;
   avatar?: string;
+  perfilInstituicao?: any;
   xp: number;
   coins: number; // Coins economy (🪙)
   level: number;

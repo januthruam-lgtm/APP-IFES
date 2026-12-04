@@ -92,9 +92,9 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in">
-      <div className="bg-[var(--app-card)] text-[var(--app-text)] w-full max-w-md h-full shadow-2xl border-l border-[var(--app-border)] flex flex-col justify-between overflow-hidden animate-in slide-in-from-right duration-200">
+      <div className="bg-[var(--app-card)] text-[var(--app-text)] w-full max-w-md h-full shadow-2xl border-l border-[var(--app-border)] flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[var(--app-border)] flex items-center justify-between bg-[var(--app-card-secondary)]">
+        <div className="p-4 sm:p-5 border-b border-[var(--app-border)] flex items-center justify-between bg-[var(--app-card-secondary)] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
               <Users className="w-5 h-5" />
@@ -135,7 +135,7 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
         </div>
 
         {/* Users List */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-4 space-y-3">
           {onlineUsers.length === 0 ? (
             <div className="text-center py-16 px-4 space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-[var(--app-card-secondary)] text-[var(--app-text-muted)] flex items-center justify-center mx-auto">
@@ -207,7 +207,7 @@ export const OnlineUsersDrawer: React.FC<OnlineUsersDrawerProps> = ({
         </div>
 
         {/* Footer info */}
-        <div className="p-3 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)] text-[11px] text-[var(--app-text-muted)] text-center">
+        <div className="p-3 border-t border-[var(--app-border)] bg-[var(--app-card-secondary)] text-[11px] text-[var(--app-text-muted)] text-center shrink-0">
           Conexão ponto-a-ponto de alta fidelidade para estudo colaborativo.
         </div>
       </div>

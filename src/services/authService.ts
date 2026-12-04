@@ -18,8 +18,13 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { UserProfile, IfesAccountInfo } from "../types";
-import { createBlankUser, INITIAL_USER } from "../data/initialData";
+import { UserProfile } from "../types";
+import { createBlankUser } from "../data/initialData";
+import {
+  resolveCloudAccount,
+  saveFullCloudAccount,
+  syncAccountBindings,
+} from "./accountCloudService";
 
 /**
  * Traduz códigos de erro do Firebase Auth para mensagens amigáveis em português.
@@ -110,12 +115,13 @@ export async function enviarConfirmacaoPorEmail(
 }
 
 /**
- * Cadastra um novo usuário no Firebase Auth e cria seu perfil seguro no Firestore (users/{uid}).
+ * Cadastra um novo usuário no Firebase Auth e cria/vincula seu perfil seguro na nuvem.
  */
 export async function cadastrarComEmailESenha(
   email: string,
   senha: string,
-  nome: string
+  nome: string,
+  matricula?: string
 ): Promise<{
   user: FirebaseUser;
   profile: UserProfile;
@@ -124,6 +130,7 @@ export async function cadastrarComEmailESenha(
 }> {
   const cleanEmail = email.trim();
   const cleanNome = nome.trim();
+  const cleanMatricula = matricula?.trim() || "";
 
   // 1. Cria credencial no Firebase Authentication
   const userCredential: UserCredential = await createUserWithEmailAndPassword(
@@ -145,28 +152,54 @@ export async function cadastrarComEmailESenha(
   // 3. Dispara envio direto do e-mail de confirmação
   const confirmation = await enviarConfirmacaoPorEmail(fbUser);
 
-  // 4. Constrói o perfil inicial completo e seguro do estudante
-  const novoPerfil: UserProfile = {
-    ...createBlankUser(cleanNome || "Estudante", cleanEmail),
-    id: fbUser.uid,
-    uid: fbUser.uid,
-    name: cleanNome || "Estudante",
+  // 4. Verifica se já existe conta vinculada na nuvem (por e-mail ou matrícula) antes de criar em branco
+  const resolved = await resolveCloudAccount({
+    authUid: fbUser.uid,
     email: cleanEmail,
-    level: 1,
-    xp: 0,
-    coins: 250,
-    energy: 50,
-    maxEnergy: 50,
-    streakDays: 1,
-  };
+    matricula: cleanMatricula,
+  });
 
-  // 5. Salva documento seguro no Firestore na coleção users/{uid}
+  const canonicalUid = resolved?.canonicalUid || fbUser.uid;
+  const linkedAuthUids = Array.from(
+    new Set([...(resolved?.profile.linkedAuthUids || []), fbUser.uid])
+  );
+
+  const novoPerfil: UserProfile = resolved?.profile
+    ? {
+        ...resolved.profile,
+        id: canonicalUid,
+        uid: canonicalUid,
+        canonicalUid,
+        linkedAuthUids,
+        name:
+          cleanNome && resolved.profile.name === "Estudante"
+            ? cleanNome
+            : resolved.profile.name || cleanNome || "Estudante",
+        email: resolved.profile.email || cleanEmail,
+      }
+    : {
+        ...createBlankUser(cleanNome || "Estudante", cleanEmail),
+        id: canonicalUid,
+        uid: canonicalUid,
+        canonicalUid,
+        linkedAuthUids,
+        name: cleanNome || "Estudante",
+        email: cleanEmail,
+        level: 1,
+        xp: 0,
+        coins: 250,
+        energy: 50,
+        maxEnergy: 50,
+        streakDays: 1,
+      };
+
+  // 5. Salva documento seguro no Firestore e registra índices e-mail ↔ matrícula
   try {
-    const userDocRef = doc(db, "users", fbUser.uid);
+    await saveFullCloudAccount(novoPerfil);
+    const userDocRef = doc(db, "users", canonicalUid);
     await setDoc(
       userDocRef,
       {
-        ...novoPerfil,
         criadoEm: serverTimestamp(),
         atualizadoEm: serverTimestamp(),
         provedor: "password",
@@ -192,7 +225,7 @@ export async function cadastrarComEmailESenha(
 }
 
 /**
- * Realiza login com e-mail e senha no Firebase Auth e carrega os dados seguros do Firestore.
+ * Realiza login com e-mail e senha no Firebase Auth e restaura conta vinculada na nuvem.
  */
 export async function entrarComEmailESenha(
   email: string,
@@ -212,43 +245,70 @@ export async function entrarComEmailESenha(
   // 2. Dispara envio direto do e-mail de confirmação
   const confirmation = await enviarConfirmacaoPorEmail(fbUser);
 
-  // 3. Busca perfil seguro do Firestore em users/{uid}
+  // 3. Resolve perfil completo na nuvem (por authUid OU índice de e-mail vinculado à matrícula)
   let perfil: UserProfile | null = null;
   try {
-    const userDocRef = doc(db, "users", fbUser.uid);
-    const snap = await getDoc(userDocRef);
-    if (snap.exists()) {
+    const resolved = await resolveCloudAccount({
+      authUid: fbUser.uid,
+      email: fbUser.email || cleanEmail,
+    });
+
+    if (resolved?.foundInCloud) {
+      const linkedAuthUids = Array.from(
+        new Set([...(resolved.profile.linkedAuthUids || []), fbUser.uid])
+      );
       perfil = {
-        ...(snap.data() as UserProfile),
-        id: fbUser.uid,
-        uid: fbUser.uid,
-        email: fbUser.email || cleanEmail,
+        ...resolved.profile,
+        id: resolved.canonicalUid,
+        uid: resolved.canonicalUid,
+        canonicalUid: resolved.canonicalUid,
+        linkedAuthUids,
+        email: resolved.profile.email || fbUser.email || cleanEmail,
       };
+      const userDocRef = doc(db, "users", resolved.canonicalUid);
       await setDoc(
         userDocRef,
         {
-          ...perfil,
+          linkedAuthUids,
           ultimoAcessoEm: serverTimestamp(),
         },
         { merge: true }
       );
+      await syncAccountBindings(
+        resolved.canonicalUid,
+        perfil.email,
+        perfil.ifesAccount?.matricula || perfil.ifesAccount?.username
+      );
+    } else {
+      const userDocRef = doc(db, "users", fbUser.uid);
+      const snap = await getDoc(userDocRef);
+      if (snap.exists()) {
+        perfil = {
+          ...(snap.data() as UserProfile),
+          id: fbUser.uid,
+          uid: fbUser.uid,
+          canonicalUid: fbUser.uid,
+          email: fbUser.email || cleanEmail,
+        };
+      }
     }
   } catch (err) {
     console.warn("Aviso ao ler perfil do Firestore durante login:", err);
   }
 
-  // Fallback caso seja o primeiro acesso ou sem documento salvo no Firestore
+  // Fallback caso seja o primeiro acesso sem documento salvo no Firestore
   if (!perfil) {
     perfil = {
-      ...createBlankUser(fbUser.displayName || "Estudante", cleanEmail),
+      ...createBlankUser(fbUser.displayName || "Estudante", fbUser.email || cleanEmail),
       id: fbUser.uid,
       uid: fbUser.uid,
+      canonicalUid: fbUser.uid,
+      linkedAuthUids: [fbUser.uid],
       name: fbUser.displayName || "Estudante",
-      email: cleanEmail,
+      email: fbUser.email || cleanEmail,
     };
     try {
-      const userDocRef = doc(db, "users", fbUser.uid);
-      await setDoc(userDocRef, perfil, { merge: true });
+      await saveFullCloudAccount(perfil);
     } catch {}
   }
 
@@ -268,7 +328,7 @@ export async function entrarComEmailESenha(
 
 /**
  * Conecta e autentica o usuário via Conta Google (Firebase GoogleAuthProvider).
- * Cria ou atualiza o perfil em users/{uid} e dispara e-mail de confirmação direto para a conta do usuário.
+ * Restaura ou cria o perfil unificado na nuvem e vincula e-mail ↔ matrícula.
  */
 export async function entrarComGoogle(): Promise<{
   user: FirebaseUser;
@@ -285,28 +345,45 @@ export async function entrarComGoogle(): Promise<{
   // 1. Dispara envio direto do e-mail de confirmação
   const confirmation = await enviarConfirmacaoPorEmail(fbUser);
 
-  // 2. Busca ou cria perfil seguro no Firestore em users/{uid}
+  // 2. Resolve perfil completo na nuvem (por authUid OU índice de e-mail vinculado)
   let perfil: UserProfile | null = null;
-  const userDocRef = doc(db, "users", fbUser.uid);
   try {
-    const snap = await getDoc(userDocRef);
-    if (snap.exists()) {
-      const dados = snap.data() as UserProfile;
+    const resolved = await resolveCloudAccount({
+      authUid: fbUser.uid,
+      email: fbUser.email || "",
+    });
+
+    if (resolved?.foundInCloud) {
+      const dados = resolved.profile;
+      const linkedAuthUids = Array.from(
+        new Set([...(dados.linkedAuthUids || []), fbUser.uid])
+      );
       perfil = {
         ...dados,
-        id: fbUser.uid,
-        uid: fbUser.uid,
-        name: dados.name || fbUser.displayName || "Estudante",
-        email: fbUser.email || dados.email || "",
+        id: resolved.canonicalUid,
+        uid: resolved.canonicalUid,
+        canonicalUid: resolved.canonicalUid,
+        linkedAuthUids,
+        name:
+          dados.name && dados.name !== "Estudante"
+            ? dados.name
+            : fbUser.displayName || "Estudante",
+        email: dados.email || fbUser.email || "",
         avatar: dados.avatar || fbUser.photoURL || undefined,
       };
+      const userDocRef = doc(db, "users", resolved.canonicalUid);
       await setDoc(
         userDocRef,
         {
-          ...perfil,
+          linkedAuthUids,
           ultimoAcessoEm: serverTimestamp(),
         },
         { merge: true }
+      );
+      await syncAccountBindings(
+        resolved.canonicalUid,
+        perfil.email,
+        perfil.ifesAccount?.matricula || perfil.ifesAccount?.username
       );
     }
   } catch (err) {
@@ -320,6 +397,8 @@ export async function entrarComGoogle(): Promise<{
       ...createBlankUser(studentName, studentEmail),
       id: fbUser.uid,
       uid: fbUser.uid,
+      canonicalUid: fbUser.uid,
+      linkedAuthUids: [fbUser.uid],
       name: studentName,
       email: studentEmail,
       avatar: fbUser.photoURL || undefined,
@@ -331,10 +410,10 @@ export async function entrarComGoogle(): Promise<{
       streakDays: 1,
     };
     try {
+      await saveFullCloudAccount(perfil);
       await setDoc(
-        userDocRef,
+        doc(db, "users", fbUser.uid),
         {
-          ...perfil,
           criadoEm: serverTimestamp(),
           ultimoAcessoEm: serverTimestamp(),
           provedor: "google.com",

@@ -33,6 +33,7 @@ import { useAccessibility } from "../../lib/accessibility";
 import { useSpeechRecognition } from "../../hooks/useSpeechRecognition";
 import PaywallModal from "../PaywallModal";
 import LuminaMemoryModal from "../lumina/LuminaMemoryModal";
+import { HorizontalScrollMenu } from "../ui/HorizontalScrollMenu";
 import FileQuizGeneratorModal from "../quiz/FileQuizGeneratorModal";
 import DictionaryBottomSheet from "../dictionary/DictionaryBottomSheet";
 import { recordStudyActivity } from "../../utils/streakCalculator";
@@ -58,10 +59,10 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
   const { settings } = useAccessibility();
   const { canAsk, remaining, limit, used, consume } = useLuminaQuota();
 
-  const [selectedCourseId, setSelectedCourseId] = useState<string>(
-    courses[0]?.id || user.selectedCourseId || "general"
-  );
-  const selectedCourse = courses.find((c) => c.id === selectedCourseId) || courses[0];
+  const [selectedCourseId, setSelectedCourseId] = useState<string>("general");
+  const selectedCourse = selectedCourseId === "general"
+    ? null
+    : courses.find((c) => c.id === selectedCourseId) || null;
 
   // Nível da explicação preferido
   const [explanationLevel, setExplanationLevel] = useState<LuminaExplanationLevel>(() => {
@@ -101,7 +102,7 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
       text: t("lumina.boas_vindas", {
         name: user.name.split(" ")[0] || "Estudante",
         course: selectedCourse?.title || t("lumina.boas_vindas_padrao_materia", "suas matérias"),
-        defaultValue: `Olá, ${user.name.split(" ")[0]}! Sou Lumina, sua tutora acadêmica no Brain Studio. Estou pronta para explicar conceitos, resolver exercícios passo a passo e tirar dúvidas sobre ${selectedCourse?.title || "suas matérias"}. Sobre o que vamos estudar hoje?`,
+        defaultValue: `Olá, ${user.name.split(" ")[0]}! Sou Lumina, sua tutora acadêmica no Brain Studio. A matéria aqui é opcional: você pode tirar dúvidas de qualquer disciplina (Exatas, Humanas, Biológicas, Redação, Programação) ou enviar exercícios livremente. Sobre o que vamos estudar hoje?`,
       }),
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     },
@@ -149,12 +150,19 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
     } catch {}
   };
 
-  const quickPrompts = [
-    t("lumina.prompt_principio", "Explique o princípio fundamental desta matéria"),
-    t("lumina.prompt_exemplo", "Resolva um exemplo prático passo a passo"),
-    t("lumina.prompt_provas", "Como esse conceito cai nas provas do IFES?"),
-    t("lumina.prompt_resumo", "Me dê um resumo direto para revisar hoje"),
-  ];
+  const quickPrompts = selectedCourse
+    ? [
+        `Explique o princípio fundamental de ${selectedCourse.title}`,
+        `Resolva um exemplo prático passo a passo de ${selectedCourse.title}`,
+        t("lumina.prompt_provas", "Como esse conceito cai nas provas?"),
+        t("lumina.prompt_resumo", "Me dê um resumo direto para revisar hoje"),
+      ]
+    : [
+        t("lumina.prompt_exemplo_geral", "Explique um conceito com exemplos práticos"),
+        t("lumina.prompt_passo_geral", "Resolva um exercício passo a passo comigo"),
+        t("lumina.prompt_estudo_geral", "Como estudar com alta eficiência para provas?"),
+        t("lumina.prompt_resumo_geral", "Me dê um resumo didático para revisar hoje"),
+      ];
 
   const handleStopStream = () => {
     if (abortControllerRef.current) {
@@ -214,10 +222,13 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
     abortControllerRef.current = controller;
 
     try {
-      const history = messages.slice(-12).map((m) => ({
-        role: m.role === "lumina" ? "model" : "user",
-        content: m.text,
-      }));
+      const history = messages
+        .filter((m) => m.id !== "msg-init" && m.text && m.text.trim().length > 0)
+        .slice(-10)
+        .map((m) => ({
+          role: m.role === "lumina" ? "model" : "user",
+          content: m.text,
+        }));
 
       const res = await fetch("/api/socratic/chat/stream", {
         method: "POST",
@@ -364,11 +375,14 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
       {
         id: `msg-${Date.now()}`,
         role: "lumina",
-        text: t("lumina.boas_vindas", {
-          name: user.name.split(" ")[0] || "Estudante",
-          course: selectedCourse?.title || t("lumina.boas_vindas_padrao_materia", "suas matérias"),
-          defaultValue: `Chat reiniciado! Estou pronta para te apoiar em ${selectedCourse?.title || "seus estudos"}. O que vamos explorar?`,
-        }),
+        text: selectedCourse
+          ? t("lumina.chat_reiniciado_materia", {
+              course: selectedCourse.title,
+              defaultValue: `Chat reiniciado! Estou focada na matéria de ${selectedCourse.title}. O que vamos explorar?`,
+            })
+          : t("lumina.chat_reiniciado_geral", {
+              defaultValue: `Chat reiniciado! Modo aberto ativo (matéria opcional): tire dúvidas de qualquer área ou envie exercícios sem restrições. Sobre o que vamos falar?`,
+            }),
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
     ]);
@@ -495,6 +509,66 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
             <RotateCcw className="w-4 h-4" />
           </button>
         </div>
+      </div>
+
+      {/* Barra de Seleção de Matéria (Opcional & Modo Livre) */}
+      <div className="bg-[var(--app-card)] border border-[var(--app-border)] rounded-2xl p-3 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-[var(--app-text)] shrink-0">
+          <BookOpen className="w-4 h-4 text-[var(--app-primary)]" />
+          <span>{t("lumina.materia_opcional_label", "Matéria (Opcional):")}</span>
+        </div>
+
+        <HorizontalScrollMenu
+          className="w-full sm:flex-1 min-w-0"
+          innerClassName="flex items-center gap-1.5 pb-1 sm:pb-0"
+          ariaLabel="Matérias para contexto"
+        >
+          {/* Opção Geral / Qualquer Matéria */}
+          <button
+            type="button"
+            onClick={() => setSelectedCourseId("general")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+              selectedCourseId === "general"
+                ? "bg-[var(--app-primary)] text-white shadow-xs font-extrabold"
+                : "bg-[var(--app-card-hover)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] border border-[var(--app-border)]"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{t("lumina.qualquer_materia", "Qualquer Matéria (Livre)")}</span>
+          </button>
+
+          {/* Matérias do Aluno */}
+          {courses.map((course) => {
+            const isSelected = selectedCourseId === course.id;
+            return (
+              <button
+                key={course.id}
+                type="button"
+                onClick={() => setSelectedCourseId(isSelected ? "general" : course.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                  isSelected
+                    ? "bg-emerald-600 text-white shadow-xs font-extrabold"
+                    : "bg-[var(--app-card-hover)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] border border-[var(--app-border)]"
+                }`}
+                title={course.description || course.title}
+              >
+                <span>{course.title}</span>
+                {isSelected && (
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedCourseId("general");
+                    }}
+                    className="ml-1 text-[10px] bg-black/25 hover:bg-black/40 rounded-full w-4 h-4 inline-flex items-center justify-center cursor-pointer"
+                    title="Remover matéria (deixar livre)"
+                  >
+                    ✕
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </HorizontalScrollMenu>
       </div>
 
       {/* Messages Scroll Area */}
@@ -672,7 +746,11 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
       </div>
 
       {/* Quick Prompts Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" role="toolbar">
+      <HorizontalScrollMenu
+        innerClassName="flex items-center gap-2 pb-1"
+        role="toolbar"
+        ariaLabel="Sugestões rápidas"
+      >
         <span className="text-[10px] uppercase font-bold text-[var(--app-text-muted)] flex items-center gap-1 shrink-0">
           <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
           <span>{t("lumina.sugestoes_rotulo", "Sugestões:")}</span>
@@ -688,7 +766,7 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
             {q}
           </button>
         ))}
-      </div>
+      </HorizontalScrollMenu>
 
       {/* Chat Input Form with Real-time Speech-to-Text Transcription */}
       <form
@@ -777,7 +855,13 @@ export const SocraticTutorTab: React.FC<SocraticTutorTabProps> = ({
         <DictionaryBottomSheet
           word={dictionaryWord}
           onClose={() => setDictionaryWord(null)}
-          onAskLumina={(w) => handleSendMessage(`Explique o conceito de "${w}" na nossa disciplina de ${selectedCourse?.title || "estudos"}.`)}
+          onAskLumina={(w) =>
+            handleSendMessage(
+              selectedCourse
+                ? `Explique o conceito de "${w}" na nossa disciplina de ${selectedCourse.title}.`
+                : `Explique o conceito de "${w}" de forma didática e aprofundada com exemplos práticos.`
+            )
+          }
         />
       )}
     </div>

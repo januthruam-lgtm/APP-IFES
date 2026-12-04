@@ -38,6 +38,7 @@ import { getCourseParticipants, CourseMember } from "../utils/courseParticipants
 import { loadSyncedAssignments } from "../utils/courseSync";
 import { avaApiClient, AvaSection } from "../utils/avaApi";
 import FileQuizGeneratorModal from "./quiz/FileQuizGeneratorModal";
+import { HorizontalScrollMenu } from "./ui/HorizontalScrollMenu";
 
 interface CourseWorkspaceViewProps {
   course: CourseTrack | IfesCourse;
@@ -602,7 +603,11 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
         </div>
 
         {/* Navigation Tabs (Estilo AVA IFES Moodle) */}
-        <div className="flex items-center gap-1 border-t border-[var(--app-border)] pt-4 mt-6 overflow-x-auto no-scrollbar">
+        <HorizontalScrollMenu
+          className="border-t border-[var(--app-border)] pt-4 mt-6"
+          innerClassName="flex items-center gap-1"
+          ariaLabel="Seções da disciplina"
+        >
           <button
             onClick={() => setActiveTab("contents")}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer shrink-0 ${
@@ -686,7 +691,7 @@ export const CourseWorkspaceView: React.FC<CourseWorkspaceViewProps> = ({
             <Users className="w-4 h-4" />
             <span>Participantes da Matéria ({participants.length})</span>
           </button>
-        </div>
+        </HorizontalScrollMenu>
       </div>
 
       {/* TAB 0: CONTEÚDO E TÓPICOS DO AVA MOODLE */}

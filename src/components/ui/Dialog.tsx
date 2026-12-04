@@ -50,9 +50,9 @@ export const Dialog: React.FC<DialogProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-title"
-        className="relative z-10 w-full max-w-md bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200"
+        className="relative z-10 w-full max-w-md max-h-[90dvh] bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 shadow-2xl flex flex-col gap-4 overflow-hidden animate-in zoom-in-95 duration-200"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             {destructive && (
               <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
@@ -81,9 +81,13 @@ export const Dialog: React.FC<DialogProps> = ({
           </button>
         </div>
 
-        {children && <div className="py-2">{children}</div>}
+        {children && (
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain py-1 pr-1">
+            {children}
+          </div>
+        )}
 
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--app-border)]">
+        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--app-border)] shrink-0">
           <Button variant="secondary" size="sm" onClick={onClose}>
             {cancelLabel}
           </Button>

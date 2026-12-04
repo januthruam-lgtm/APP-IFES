@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ListTodo,
@@ -20,6 +20,7 @@ import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { moverParaExcluidos, isItemExcluido } from "../../features/excluidos/services/excluidosService";
+import { getEffectiveUserId } from "../../utils/userUtils";
 
 interface TasksTabProps {
   user: UserProfile;
@@ -65,7 +66,7 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   courses = [],
 }) => {
   const { t } = useTranslation();
-  const userId = user?.id || user?.uid || "local_user";
+  const userId = getEffectiveUserId(user);
 
   const [tasks, setTasks] = useState<TaskItem[]>(() => {
     try {
@@ -97,12 +98,44 @@ export const TasksTab: React.FC<TasksTabProps> = ({
   const [editPriority, setEditPriority] = useState<TaskPriority>("média");
   const [editDate, setEditDate] = useState("");
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onHydrate = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const incoming = Array.isArray(detail?.tasks) ? detail.tasks : null;
+      if (incoming) {
+        const filtered = incoming.filter((tItem: any) => !isItemExcluido(tItem.id, tItem.title));
+        setTasks(filtered);
+        try {
+          localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(filtered));
+        } catch {}
+        return;
+      }
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_TASKS);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setTasks(parsed.filter((tItem: any) => !isItemExcluido(tItem.id, tItem.title)));
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener("brainstudio:tasks-hydrate", onHydrate);
+    return () => window.removeEventListener("brainstudio:tasks-hydrate", onHydrate);
+  }, []);
+
   const updateTasks = (newTasks: TaskItem[] | ((prev: TaskItem[]) => TaskItem[])) => {
     setTasks((prev) => {
       const updated = typeof newTasks === "function" ? newTasks(prev) : newTasks;
       try {
         localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(updated));
       } catch {}
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("brainstudio:tasks-updated", { detail: { tasks: updated } })
+        );
+      }
       return updated;
     });
   };

@@ -204,6 +204,8 @@ export function obterInfoAparencia(chave: string, nivel: number): InfoAparencia 
   };
 }
 
+import { renderizarMonumentoIsométrico } from "../../../features/cidade/components/MonumentoVisual";
+
 interface AparenciaEdificacaoProps {
   chave: string;
   nivel: number;
@@ -220,41 +222,48 @@ export const AparenciaEdificacao: React.FC<AparenciaEdificacaoProps> = ({
   const info = obterInfoAparencia(chave, nivel);
   const isMonumento = nivel >= 5;
   const isMestria = nivel > 5;
+  const estagio = Math.min(5, Math.max(1, nivel));
 
   const dimensoes = {
-    sm: "w-10 h-10 text-xl",
-    md: "w-14 h-14 text-3xl",
-    lg: "w-20 h-20 text-4xl",
+    sm: "w-12 h-12",
+    md: "w-16 h-16",
+    lg: "w-24 h-24",
   }[tamanho];
 
   return (
     <div
-      className={`relative flex items-center justify-center rounded-2xl border-2 transition-all duration-300 select-none ${dimensoes} ${
+      className={`relative flex items-center justify-center rounded-2xl border transition-all duration-300 select-none overflow-hidden ${dimensoes} ${
         isMestria
-          ? "bg-gradient-to-tr from-cyan-950 via-slate-900 to-indigo-950 border-cyan-400 shadow-xl shadow-cyan-500/30"
+          ? "bg-gradient-to-tr from-cyan-950/90 via-slate-900 to-indigo-950/90 border-cyan-400 shadow-xl shadow-cyan-500/30"
           : isMonumento
-          ? "bg-gradient-to-tr from-amber-950 via-slate-900 to-yellow-950 border-amber-400 shadow-xl shadow-amber-500/30 ring-2 ring-amber-400/40"
-          : "bg-slate-900/90 border-slate-700 shadow-md"
-      } ${destaque ? "scale-110" : ""}`}
+          ? "bg-gradient-to-tr from-amber-950/80 via-slate-900 to-yellow-950/80 border-amber-400/90 shadow-xl shadow-amber-500/30 ring-2 ring-amber-400/40"
+          : "bg-slate-900/90 border-slate-700 shadow-md hover:border-amber-400/60"
+      } ${destaque ? "scale-108 ring-2 ring-amber-400" : ""}`}
     >
-      {/* Emojis e Silhuetas Variadas */}
-      <span className="filter drop-shadow-md transform transition-transform duration-300 hover:scale-115">
+      {/* Visual Isométrico Arquitetônico Rico */}
+      <div className="w-full h-full p-1 flex items-center justify-center filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
+        {renderizarMonumentoIsométrico(chave, estagio)}
+      </div>
+
+      {/* Miniatura do Emoji decorativo */}
+      <span className="absolute bottom-0.5 right-1 text-[9px] opacity-75 filter drop-shadow">
         {info.emoji}
       </span>
 
       {/* Brilho Especial para Monumentos de Nível 5+ */}
       {isMonumento && (
-        <div className="absolute -top-1.5 -right-1.5 p-0.5 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-300 text-slate-950 shadow-md animate-pulse">
-          <Sparkles className="w-3.5 h-3.5" />
+        <div className="absolute -top-1 -right-1 p-0.5 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-300 text-slate-950 shadow-md animate-pulse">
+          <Sparkles className="w-3 h-3" />
         </div>
       )}
 
       {/* Ícone de Mestria Celestial para Nível 6+ */}
       {isMestria && (
-        <div className="absolute -bottom-1 -right-1 px-1 py-0.5 rounded-full bg-cyan-400 text-slate-950 text-[9px] font-black shadow-md">
+        <div className="absolute -bottom-1 -left-1 px-1 py-0.5 rounded-full bg-cyan-400 text-slate-950 text-[8px] font-black shadow-md">
           +{nivel - 5}
         </div>
       )}
     </div>
   );
 };
+

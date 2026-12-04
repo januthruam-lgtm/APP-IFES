@@ -27,8 +27,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Farol Náutico do Saber",
         subtitulo: "Luz de orientação para as expedições acadêmicas oceânicas",
         categoria: "ciencia",
-        posicao: { x: 80, y: 44 }, // No rochedo costeiro à direita
-        escala: 0.95,
+        posicao: { x: 92.5, y: 55 }, // No final do píer de madeira à direita
+        escala: 0.85,
         materiaisPrincipais: ["Pedra de Cantaria", "Lente Fresnel de Latão", "Mármore Branco"],
         estagios: {
           1: {
@@ -46,19 +46,19 @@ export const CIDADES_DATA: CidadeTema[] = [
           3: {
             nivel: 3,
             nome: "Torre Cilindrica",
-            descricao: "Estrutura vertical com escada em caracol interna e janelas vigia.",
+            descricao: "Estrutura vertical com escada em caracol interna e faixas náuticas vermelhas e brancas.",
             materiais: ["Paredes de pedra curva", "Andaimes de bambu", "Vigas de aço"],
           },
           4: {
             nivel: 4,
             nome: "Cúpula & Mirante",
-            descricao: "Plataforma de observação com guarda-corpo de ferro forjado e teto cônico.",
+            descricao: "Plataforma de observação com guarda-corpo de ferro forjado e cúpula de latão.",
             materiais: ["Varanda panorâmica", "Vidros marítimos", "Luminária"],
           },
           5: {
             nivel: 5,
             nome: "Farol Resplandecente",
-            descricao: "Lente rotativa acesa emitindo feixes de luz sobre o oceano azul.",
+            descricao: "Lente rotativa acesa emitindo feixes de luz dourada sobre o oceano azul.",
             materiais: ["Lente giratória", "Bandeira náutica", "Iluminação dourada"],
           },
         },
@@ -68,8 +68,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Centro de Biologia Marinha",
         subtitulo: "Pesquisa oceanográfica, corais vivos e preservação de tartarugas",
         categoria: "ciencia",
-        posicao: { x: 32, y: 58 }, // Faixa de areia intermediária
-        escala: 0.95,
+        posicao: { x: 36.5, y: 57 }, // Casa beira-mar da praia
+        escala: 0.85,
         materiaisPrincipais: ["Vidro Temperado", "Pedra Coral", "Madeira Tratada"],
         estagios: {
           1: {
@@ -109,8 +109,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Atracadouro das Caravelas",
         subtitulo: "Pier de madeira de lei para ancoragem das caravelas de expedição",
         categoria: "historia",
-        posicao: { x: 64, y: 62 }, // No píer estendido sobre a água
-        escala: 0.95,
+        posicao: { x: 72, y: 66 }, // No passadiço do píer de madeira
+        escala: 0.85,
         materiaisPrincipais: ["Madeira de Lei", "Pinos de Bronze", "Cordas de Sisal"],
         estagios: {
           1: {
@@ -150,8 +150,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Mirante das Palmeiras",
         subtitulo: "Refúgio de leitura à beira-mar com telhado de piaçava e brisa fresca",
         categoria: "natureza",
-        posicao: { x: 22, y: 74 }, // Canto inferior esquerdo sob coqueiros
-        escala: 0.95,
+        posicao: { x: 16.5, y: 61 }, // Quiosque sob coqueiros na praia
+        escala: 0.85,
         materiaisPrincipais: ["Palha de Piaçava", "Troncos Rústicos", "Pedra Branca"],
         estagios: {
           1: {
@@ -191,8 +191,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Capela da Enseada",
         subtitulo: "Pequeno templo histórico caiado de branco com sino de bronze e praça de pedra",
         categoria: "cultura",
-        posicao: { x: 50, y: 34 }, // No topo da colina central
-        escala: 0.9,
+        posicao: { x: 52.8, y: 35.5 }, // Na colina com torre sineira e cruz
+        escala: 0.85,
         materiaisPrincipais: ["Alvenaria Caiada", "Telhas Coloniais", "Bronze"],
         estagios: {
           1: {
@@ -249,8 +249,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Convento Monumental do Saber",
         subtitulo: "Santuário no topo da colina com vista para as águas e sinos seculares",
         categoria: "historia",
-        posicao: { x: 33, y: 28 }, // Topo da colina à esquerda
-        escala: 0.95,
+        posicao: { x: 33.5, y: 23 }, // No topo da colina verde
+        escala: 0.85,
         materiaisPrincipais: ["Cantaria de Pedra", "Madeira de Jacarandá", "Sinos Barrocos"],
         estagios: {
           1: {
@@ -290,8 +290,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Chafariz Imperial de Cantaria",
         subtitulo: "Fonte barroca esculpida em pedra sabão com bicas de bronze e águas cristalinas",
         categoria: "cultura",
-        posicao: { x: 62, y: 72 }, // No largo da praça central
-        escala: 1.15,
+        posicao: { x: 61.8, y: 72.5 }, // Na praça central de pedra
+        escala: 0.9,
         materiaisPrincipais: ["Pedra Sabão", "Bronze Esculpido", "Mosaico Português"],
         estagios: {
           1: {
@@ -331,8 +331,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Casa dos Manuscritos",
         subtitulo: "Casarão colonial com biblioteca de livros raros, balcões de ferro e azulejos",
         categoria: "historia",
-        posicao: { x: 24, y: 48 }, // Casarão colonial à esquerda
-        escala: 1.05,
+        posicao: { x: 24.5, y: 47 }, // Casarão colonial à esquerda
+        escala: 0.85,
         materiaisPrincipais: ["Azulejos Portugueses", "Ferro Batido", "Telhas Coloniais"],
         estagios: {
           1: {
@@ -372,8 +372,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Ponte Imperial dos Arcos",
         subtitulo: "Ponte em arcos de pedra sobre o riacho que corta a cidade histórica",
         categoria: "historia",
-        posicao: { x: 30, y: 78 }, // Ponte de pedra no riacho em primeiro plano
-        escala: 1.2,
+        posicao: { x: 37, y: 84 }, // Na ponte de pedra sobre o riacho
+        escala: 0.9,
         materiaisPrincipais: ["Granito Rolado", "Lampiões de Gás", "Guarda-corpo de Cantaria"],
         estagios: {
           1: {
@@ -413,8 +413,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Torre Sineira da Vila",
         subtitulo: "Torre do relógio municipal que dita os horários dos estudos e solenidades",
         categoria: "cultura",
-        posicao: { x: 88, y: 75 }, // Canto inferior direito
-        escala: 1.15,
+        posicao: { x: 69, y: 61 }, // Sobrado municipal com relógio de frente à praça
+        escala: 0.85,
         materiaisPrincipais: ["Alvenaria de Tijolos", "Mostrador de Latão", "Telhado em Agulha"],
         estagios: {
           1: {
@@ -471,8 +471,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Biocúpula Geodésica",
         subtitulo: "Complexo de pesquisa botânica e biotecnológica em ambiente controlado",
         categoria: "ciencia",
-        posicao: { x: 70, y: 40 }, // Domo geodésico à direita
-        escala: 1.1,
+        posicao: { x: 69.5, y: 41 }, // Domo geodésico envidraçado à direita
+        escala: 0.9,
         materiaisPrincipais: ["Painéis Polímeros ETFE", "Armação de Titânio", "Irrigação Automatizada"],
         estagios: {
           1: {
@@ -512,8 +512,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Torres de Hiperconexão",
         subtitulo: "Conjunto curvilíneo com painéis solares integrados e processamento em nuvem",
         categoria: "tecnologia",
-        posicao: { x: 42, y: 32 }, // Três torres curvas no centro-traseiro
-        escala: 1.05,
+        posicao: { x: 42, y: 29 }, // Três torres curvas no centro-traseiro
+        escala: 0.9,
         materiaisPrincipais: ["Vidro Fotovoltaico", "Ligas de Alumínio Aeroespacial", "Fibra Óptica"],
         estagios: {
           1: {
@@ -553,8 +553,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Estação Maglev Ecotrans",
         subtitulo: "Estação suspensa de transporte por levitação magnética e baixo ruído",
         categoria: "tecnologia",
-        posicao: { x: 25, y: 62 }, // Estação do monotrilho à esquerda
-        escala: 1.1,
+        posicao: { x: 23.5, y: 63 }, // Estação do monotrilho à esquerda
+        escala: 0.9,
         materiaisPrincipais: ["Trilhos Magnéticos", "Pórticos de Concreto Branco", "Painéis Solares"],
         estagios: {
           1: {
@@ -594,8 +594,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Porto Aéreo de Drones",
         subtitulo: "Plataforma circular com helipontos inteligentes para entrega de material didático",
         categoria: "tecnologia",
-        posicao: { x: 80, y: 22 }, // No céu superior à direita
-        escala: 0.92,
+        posicao: { x: 61, y: 15 }, // Órbita de drones no céu superior
+        escala: 0.8,
         materiaisPrincipais: ["Fibra de Carbono", "Leds de Pouso", "Carregadores por Indução"],
         estagios: {
           1: {
@@ -635,8 +635,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Ágora da Conectividade",
         subtitulo: "Praça circular central com espelho d'água ecológico e árvores solares",
         categoria: "cultura",
-        posicao: { x: 52, y: 65 }, // No centro da praça moderna
-        escala: 1.15,
+        posicao: { x: 51.5, y: 57 }, // No centro da praça moderna
+        escala: 0.9,
         materiaisPrincipais: ["Piso Fotocatalítico", "Árvores Solares de Aço", "Espelho D'Água"],
         estagios: {
           1: {
@@ -693,8 +693,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Moinho Hidráulico das Araucárias",
         subtitulo: "Moinho de madeira com grande roda d'água aproveitando a força do riacho",
         categoria: "natureza",
-        posicao: { x: 50, y: 78 }, // Perto da ponte e riacho
-        escala: 1.2,
+        posicao: { x: 53, y: 88 }, // Na travessia de madeira sobre o riacho caudaloso
+        escala: 0.9,
         materiaisPrincipais: ["Cedro Escovado", "Pedra de Moinho de Quartzo", "Roda Hidráulica"],
         estagios: {
           1: {
@@ -734,8 +734,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Observatório da Pedra Azul",
         subtitulo: "Mirante suspenso sobre as rochas com vista para o imponente monólito de granito",
         categoria: "natureza",
-        posicao: { x: 58, y: 22 }, // Perto do topo da montanha rochosa
-        escala: 0.9,
+        posicao: { x: 58, y: 20 }, // No cume espetacular da Pedra Azul
+        escala: 0.85,
         materiaisPrincipais: ["Tirantes de Aço", "Guarda-corpo de Vidro", "Telescópio Óptico"],
         estagios: {
           1: {
@@ -775,8 +775,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Santuário das Águas Cristalinas",
         subtitulo: "Passarela de madeira e mirante ao lado da grande cascata de água pura",
         categoria: "natureza",
-        posicao: { x: 26, y: 55 }, // Ao lado da queda d'água
-        escala: 1.05,
+        posicao: { x: 25.5, y: 52 }, // Na cascata natural e rochedos
+        escala: 0.9,
         materiaisPrincipais: ["Madeira Rústica Tratada", "Musgo Nativo", "Pedras Roladas"],
         estagios: {
           1: {
@@ -816,8 +816,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Centro de Agroecologia da Serra",
         subtitulo: "Complexo com estufas, hortas em curvas de nível e colmeias de abelhas nativas",
         categoria: "ciencia",
-        posicao: { x: 46, y: 52 }, // No meio dos terraços agrícolas
-        escala: 1.0,
+        posicao: { x: 50, y: 63 }, // Nos terraços agrícolas centrais
+        escala: 0.85,
         materiaisPrincipais: ["Terra Cota", "Compostagem Orgânica", "Telhado Verde Vivo"],
         estagios: {
           1: {
@@ -857,8 +857,8 @@ export const CIDADES_DATA: CidadeTema[] = [
         nome: "Chalé Suíço dos Mestres",
         subtitulo: "Residência de montanha em estilo alpino com varanda florida e lareira de pedra",
         categoria: "cultura",
-        posicao: { x: 80, y: 72 }, // Chalé à direita em primeiro plano
-        escala: 1.18,
+        posicao: { x: 16, y: 74 }, // Chalé de madeira no primeiro plano à esquerda
+        escala: 0.9,
         materiaisPrincipais: ["Toras Aparelhadas", "Vidros Térmicos", "Chaminé de Granito"],
         estagios: {
           1: {

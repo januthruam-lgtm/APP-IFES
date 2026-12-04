@@ -19,6 +19,7 @@ import {
   Compass,
 } from "lucide-react";
 import { UserProfile, CustomThemeColors, UserPet } from "../../../types";
+import { HorizontalScrollMenu } from "../../ui/HorizontalScrollMenu";
 import { CidadeDoConhecimentoTab } from "../CidadeDoConhecimentoTab";
 import { GuildsBattlesTab } from "../GuildsBattlesTab";
 import { StoreTab } from "../StoreTab";
@@ -205,7 +206,11 @@ export const JogoTab: React.FC<JogoTabProps> = ({
     <div className="flex flex-col min-h-full">
       {/* Sub-navegação das áreas de gamificação */}
       <div className="sticky top-0 z-20 bg-[var(--app-bg)]/95 backdrop-blur-md border-b border-[var(--app-border)] px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 select-none">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+        <HorizontalScrollMenu
+          className="flex-1 min-w-0"
+          innerClassName="flex items-center gap-1.5 pb-0.5"
+          ariaLabel="Sub-navegação de gamificação"
+        >
           {subNavItems.map((item) => {
             const isSelected = activeSubView === item.id;
             const Icon = item.icon;
@@ -235,7 +240,7 @@ export const JogoTab: React.FC<JogoTabProps> = ({
               </button>
             );
           })}
-        </div>
+        </HorizontalScrollMenu>
 
         {/* Indicador de Colegas Online */}
         {activeSubView === "teams" && (

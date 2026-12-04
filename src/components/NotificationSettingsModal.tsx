@@ -167,7 +167,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 pr-4">
+        <div className="p-6 overflow-y-auto space-y-6 flex-1 min-h-0 custom-scrollbar overscroll-contain pr-4">
           {/* Status de Permissão no Dispositivo */}
           <div className="p-4 rounded-2xl bg-[var(--app-bg)] border border-[var(--app-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">

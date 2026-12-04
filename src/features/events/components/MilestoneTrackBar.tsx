@@ -2,6 +2,7 @@ import React from "react";
 import { CheckCircle2, Lock, Sparkles, Gift } from "lucide-react";
 import confetti from "canvas-confetti";
 import { EventMilestone, LiveEvent, UserEventParticipation } from "../types";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface MilestoneTrackBarProps {
   event: LiveEvent;
@@ -39,7 +40,11 @@ export const MilestoneTrackBar: React.FC<MilestoneTrackBarProps> = ({
       </div>
 
       {/* Trilha Horizontal Rolável Estilo Coin Master */}
-      <div className="relative overflow-x-auto pb-4 pt-2 scrollbar-none">
+      <HorizontalScrollMenu
+        innerClassName="relative pb-4 pt-2"
+        buttonClassName="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-slate-800/90 text-slate-200 hover:text-white hover:bg-slate-700 border border-slate-600 shadow-md transition cursor-pointer disabled:opacity-25 disabled:pointer-events-none"
+        ariaLabel="Trilha de marcos da expedição"
+      >
         <div className="min-w-[800px] sm:min-w-[1000px] relative px-6 py-4">
           {/* Linha de Fundo do Progresso */}
           <div className="absolute top-1/2 left-6 right-6 h-3 bg-slate-800 rounded-full -translate-y-1/2 z-0" />
@@ -109,7 +114,7 @@ export const MilestoneTrackBar: React.FC<MilestoneTrackBarProps> = ({
             })}
           </div>
         </div>
-      </div>
+      </HorizontalScrollMenu>
     </div>
   );
 };

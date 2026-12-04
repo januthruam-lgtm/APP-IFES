@@ -172,10 +172,17 @@
     },
     "PerfilUsuario": {
       "title": "PerfilUsuario",
-      "description": "Configurações completas, dados acadêmicos e estado do estudante",
+      "description": "Configurações completas, vínculo email-matrícula, dados acadêmicos, preferências e estado do estudante na nuvem",
       "type": "object",
       "properties": {
+        "canonicalUid": { "type": "string" },
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
         "email": { "type": "string" },
+        "emailLower": { "type": "string" },
+        "matricula": { "type": "string" },
+        "matriculaNorm": { "type": "string" },
+        "linkedAuthUids": { "type": "array" },
         "name": { "type": "string" },
         "nickname": { "type": "string", "maxLength": 60 },
         "avatar": { "type": "string", "maxLength": 160000 },
@@ -184,14 +191,47 @@
         "level": { "type": "number" },
         "energy": { "type": "number" },
         "maxEnergy": { "type": "number" },
+        "lastEnergyRecharge": { "type": "string" },
         "streakDays": { "type": "number" },
+        "lastActiveDate": { "type": "string" },
+        "streakHistory": { "type": "array" },
+        "teamId": { "type": "string" },
         "activeTheme": { "type": "string" },
+        "unlockedThemes": { "type": "array" },
+        "customColors": { "type": "object" },
         "selectedCourseId": { "type": "string" },
+        "unlockedCards": { "type": "array" },
+        "equippedBadge": { "type": "string" },
+        "unlockedBadges": { "type": "array" },
+        "completedModules": { "type": "array" },
+        "stats": { "type": "object" },
+        "congelamentosOfensiva": { "type": "number" },
+        "marcosOfensivaResgatados": { "type": "array" },
+        "missoesDiariasResgatadas": { "type": "object" },
+        "itensInventario": { "type": "object" },
+        "plano": { "type": "string" },
+        "expiraEm": { "type": "string" },
+        "xpBoostAte": { "type": "number" },
         "ifesAccount": { "type": "object" },
+        "perfilInstituicao": { "type": "object" },
+        "notificationPreferences": { "type": "object" },
         "pet": { "type": "object" },
+        "appSync": { "type": "object" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["email", "name", "updatedAt"]
+      "required": ["name", "updatedAt"]
+    },
+    "VinculoConta": {
+      "title": "VinculoConta",
+      "description": "Índice seguro por hash associando e-mail e matrícula ao identificador canônico da conta na nuvem",
+      "type": "object",
+      "properties": {
+        "canonicalUid": { "type": "string" },
+        "hasEmail": { "type": "boolean" },
+        "hasMatricula": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["canonicalUid", "updatedAt"]
     },
     "JogoPartida": {
       "title": "JogoPartida",
@@ -319,6 +359,10 @@
     "/users/{uid}": {
       "schema": "PerfilUsuario",
       "description": "Dados de perfil e configurações do aluno"
+    },
+    "/accountBindings/{bindingId}": {
+      "schema": "VinculoConta",
+      "description": "Vínculos por hash de e-mail e matrícula para restauração multi-dispositivo"
     },
     "/presencas/{uid}": {
       "schema": "Presenca",

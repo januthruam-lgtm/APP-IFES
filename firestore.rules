@@ -10,20 +10,69 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == uid;
     }
 
+    function isUserDocMember(data) {
+      return isAuthenticated() && (
+        request.auth.uid in data.get('linkedAuthUids', []) ||
+        (
+          request.auth.token.email != null &&
+          data.get('emailLower', '') != '' &&
+          data.get('emailLower', '') == request.auth.token.email.lower()
+        )
+      );
+    }
+
+    function isAccountMember(uid) {
+      return isOwner(uid) || !isAuthenticated() || (
+        exists(/databases/$(database)/documents/users/$(uid)) &&
+        isUserDocMember(get(/databases/$(database)/documents/users/$(uid)).data)
+      );
+    }
+
     // 0. Health check de conectividade do Firestore
     match /test/{docId} {
       allow read: if true;
     }
 
-    // 1. Boletins: leitura pelo dono (ou aberto em modo preview), escrita via sync
+    // 0b. Índices por hash SHA-256 associando e-mail e matrícula à conta canônica (sem PII e sem listagem)
+    match /accountBindings/{bindingId} {
+      allow list: if false;
+      allow get: if true;
+      allow create: if bindingId.matches('^(email|mat)_[a-f0-9]{16,64}$')
+        && request.resource.data.keys().hasOnly(['canonicalUid', 'hasEmail', 'hasMatricula', 'updatedAt'])
+        && request.resource.data.canonicalUid is string
+        && request.resource.data.canonicalUid.size() > 0
+        && request.resource.data.canonicalUid.size() <= 128
+        && request.resource.data.hasEmail is bool
+        && request.resource.data.hasMatricula is bool
+        && request.resource.data.updatedAt is number;
+      allow update: if bindingId.matches('^(email|mat)_[a-f0-9]{16,64}$')
+        && request.resource.data.keys().hasOnly(['canonicalUid', 'hasEmail', 'hasMatricula', 'updatedAt'])
+        && request.resource.data.canonicalUid is string
+        && request.resource.data.canonicalUid.size() > 0
+        && request.resource.data.canonicalUid.size() <= 128
+        && request.resource.data.hasEmail is bool
+        && request.resource.data.hasMatricula is bool
+        && request.resource.data.updatedAt is number
+        && (
+          request.resource.data.canonicalUid == resource.data.canonicalUid
+          || isAccountMember(resource.data.canonicalUid)
+          || (
+            resource.data.canonicalUid.matches('^ifes_.*')
+            && exists(/databases/$(database)/documents/users/$(resource.data.canonicalUid))
+            && get(/databases/$(database)/documents/users/$(resource.data.canonicalUid)).data.get('emailLower', '') == ''
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 1. Boletins: leitura e escrita pelo dono ou membro vinculado da conta
     match /boletins/{uid} {
-      allow read: if isOwner(uid) || !isAuthenticated();
-      allow write: if isOwner(uid) || !isAuthenticated();
+      allow read, write: if isAccountMember(uid);
     }
 
     // 2. Credenciais Q-Acadêmico (apenas matrícula e campus, NUNCA senha)
     match /credenciaisQAcademico/{uid} {
-      allow read, write: if isOwner(uid) || !isAuthenticated();
+      allow read, write: if isAccountMember(uid);
     }
 
     // 3. Saldos de gamificação (moedas, XP e nível com atualização atômica)
@@ -31,10 +80,10 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // 4. Pets do Usuário (leitura aberta, escrita pelo estudante)
+    // 4. Pets do Usuário (leitura aberta, escrita pelo estudante vinculado)
     match /petsUsuario/{uid} {
       allow read: if true;
-      allow write: if isOwner(uid) || !isAuthenticated();
+      allow write: if isAccountMember(uid);
     }
 
     // 5. Equipes e Fóruns Acadêmicos em Tempo Real
@@ -71,26 +120,47 @@ service cloud.firestore {
 
     // 8. Dados do Usuário e Memória da Lumina
     match /users/{uid} {
-      allow read, write: if isOwner(uid) || !isAuthenticated();
+      allow list: if false;
+      allow get: if isOwner(uid) || !isAuthenticated()
+        || (resource == null && (uid.matches('^ifes_.*') || uid.matches('^usr_.*')))
+        || (resource != null && (
+          isUserDocMember(resource.data)
+          || (uid.matches('^ifes_.*') && resource.data.get('emailLower', '') == '' && isAuthenticated())
+        ));
+      allow create: if (isOwner(uid) || !isAuthenticated() || uid.matches('^ifes_.*') || uid.matches('^usr_.*'))
+        && !('password' in request.resource.data)
+        && !('senha' in request.resource.data);
+      allow update: if (
+        isOwner(uid) || !isAuthenticated() || (
+          resource != null && (
+            isUserDocMember(resource.data)
+            || (uid.matches('^ifes_.*') && resource.data.get('emailLower', '') == '' && isAuthenticated())
+          )
+        )
+      )
+        && !('password' in request.resource.data)
+        && !('senha' in request.resource.data);
+      allow delete: if isOwner(uid) || (resource != null && isUserDocMember(resource.data));
+
       match /credentials/{credType} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       match /luminaMemoria/{memoriaId} {
-        allow read, delete: if isOwner(uid) || !isAuthenticated();
-        allow write: if isOwner(uid) || !isAuthenticated();
+        allow read, delete: if isAccountMember(uid);
+        allow write: if isAccountMember(uid);
       }
       // Sistemas Institucionais Conectados: Proibição estrita de tokens e senhas no Firestore
       match /sistemas/{sistemaId} {
-        allow read: if isOwner(uid) || !isAuthenticated();
-        allow write: if (isOwner(uid) || !isAuthenticated())
+        allow read: if isAccountMember(uid);
+        allow write: if isAccountMember(uid)
           && !('token' in request.resource.data)
           && !('password' in request.resource.data)
           && !('senha' in request.resource.data);
       }
       // Livro-Razão Contábil de Moedas (Append-only: imutável e sem recompensa de tarefas)
       match /extrato/{lancamentoId} {
-        allow read: if isOwner(uid) || !isAuthenticated();
-        allow create: if (isOwner(uid) || !isAuthenticated())
+        allow read: if isAccountMember(uid);
+        allow create: if isAccountMember(uid)
           && request.resource.data.valor is number
           && request.resource.data.valor >= 0
           && request.resource.data.tipo in ['ganho', 'gasto', 'cashback', 'ajuste']
@@ -99,39 +169,39 @@ service cloud.firestore {
       }
       // Programa de Fidelidade Acadêmica
       match /fidelidade/{docId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Histórico de Perguntas de Quizzes com IA (prevenção de repetição)
       match /quizHistory/{recordId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Resumo de Pontos Fracos de Estudo (revisão inteligente)
       match /studyWeaknessesSummary/{docId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Progresso da Cidade do Conhecimento
       match /cidade/{docId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Notificações por usuário
       match /notificacoes/{notifId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Lixeira / Itens Excluídos (Soft Delete)
       match /excluidos/{itemId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Tombstones de Matérias Excluídas
       match /materiasExcluidas/{key} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Economia Diária (Baús, Missões e Limites Diários)
       match /economiaDiaria/{dia} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
       // Currículo Interpretado por Disciplina para Gamificação
       match /interpretedCurriculum/{courseId} {
-        allow read, write: if isOwner(uid) || !isAuthenticated();
+        allow read, write: if isAccountMember(uid);
       }
     }
 
@@ -169,7 +239,7 @@ service cloud.firestore {
 
     // 14. Coleções de Cartas Colecionáveis e Álbuns
     match /colecoesUsuario/{uid} {
-      allow read, write: if isOwner(uid) || !isAuthenticated();
+      allow read, write: if isAccountMember(uid);
     }
 
     // 15. Participações na Central IFES Live Events
@@ -192,7 +262,7 @@ service cloud.firestore {
 
     // 18. Progresso na Temporada e Passe
     match /temporadaUsuario/{uid} {
-      allow read, write: if isOwner(uid) || !isAuthenticated();
+      allow read, write: if isAccountMember(uid);
     }
   }
 }

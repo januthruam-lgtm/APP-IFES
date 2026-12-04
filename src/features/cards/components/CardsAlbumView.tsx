@@ -30,6 +30,7 @@ import { CardItem } from "./CardItem";
 import { CardDetailModal } from "./CardDetailModal";
 import { CardPackOpenerModal } from "./CardPackOpenerModal";
 import { addChestToVault, loadUserChests } from "../../chests/services/chestService";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface CardsAlbumViewProps {
   userUid?: string;
@@ -263,8 +264,11 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
       </div>
 
       {/* SELETOR CARROSSEL DAS COLEÇÕES (ESTÁTICAS + GERADAS AUTOMATICAMENTE) */}
-      <div className="overflow-x-auto pb-2 scrollbar-none">
-        <div className="flex items-center gap-2.5 min-w-max">
+      <HorizontalScrollMenu
+        innerClassName="flex items-center gap-2.5 pb-2"
+        buttonClassName="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-700 transition cursor-pointer disabled:opacity-25 disabled:pointer-events-none"
+        ariaLabel="Coleções de cartas"
+      >
           {allAlbums.map((col) => {
             const isSelected = col.id === selectedCollection.id;
             const isCompleted = inventory.completedCollections.includes(col.id);
@@ -275,9 +279,9 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
               <button
                 key={col.id}
                 onClick={() => setSelectedCollectionId(col.id)}
-                className={`px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer ${
+                className={`px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
                   isSelected
-                    ? "bg-white text-slate-950 shadow-lg scale-105"
+                    ? "bg-white text-slate-950 shadow-lg scale-[1.02]"
                     : isLocked
                     ? "bg-slate-900/60 text-slate-500 border border-slate-800"
                     : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
@@ -313,8 +317,7 @@ export const CardsAlbumView: React.FC<CardsAlbumViewProps> = ({
               </button>
             );
           })}
-        </div>
-      </div>
+      </HorizontalScrollMenu>
 
       {/* BANNER HERÓICO DA COLEÇÃO SELECIONADA */}
       <div

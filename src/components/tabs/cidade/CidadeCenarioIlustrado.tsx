@@ -17,6 +17,7 @@ import {
 import { calcularCustoEstagio } from "../../../config/cidade.config";
 import { AparenciaEdificacao, obterInfoAparencia } from "./AparenciaEdificacao";
 import { AnimacaoFerramentaConstrucao } from "./AnimacaoFerramentaConstrucao";
+import { renderizarMonumentoIsométrico } from "../../../features/cidade/components/MonumentoVisual";
 
 interface CidadeCenarioIlustradoProps {
   cidadeId: number;
@@ -207,27 +208,19 @@ export const CidadeCenarioIlustrado: React.FC<CidadeCenarioIlustradoProps> = ({
                 <div className="absolute -inset-3 rounded-2xl border-2 border-amber-400 bg-amber-400/20 animate-ping pointer-events-none" />
               )}
 
-              {/* Card da Edificação com Aparência Variada e Ilustrada */}
-              <div
-                className={`flex flex-col items-center rounded-2xl p-1.5 transition-all backdrop-blur-md shadow-2xl border-2 ${
-                  isSelecionado
-                    ? "bg-amber-950/90 border-amber-400 ring-4 ring-amber-400/40"
-                    : nivel >= 5
-                    ? "bg-gradient-to-b from-amber-950/90 to-slate-900/90 border-amber-400/90"
-                    : "bg-slate-900/85 border-slate-700/80 hover:border-amber-400/80"
-                }`}
-              >
-                {/* Visual Especial e Variado Conforme Nível */}
-                <AparenciaEdificacao
-                  chave={chave}
-                  nivel={nivel}
-                  tamanho="sm"
-                  destaque={isSelecionado}
-                />
+              {/* Estrutura Arquitetônica Integrada Diretamente ao Cenário */}
+              <div className="relative flex flex-col items-center">
+                {/* Sombra de Contato com o Terreno */}
+                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-4 bg-slate-950/70 rounded-[100%] blur-[3px] pointer-events-none" />
 
-                {/* Nome & Estrelas da Edificação */}
-                <div className="mt-1 flex flex-col items-center">
-                  <span className="text-[10px] font-black text-white px-2 py-0.5 rounded-md text-center tracking-tight whitespace-nowrap drop-shadow-md">
+                {/* Monumento Isométrico Ilustrado e Proporcional */}
+                <div className="w-24 h-24 sm:w-28 sm:h-28 filter drop-shadow-[0_6px_8px_rgba(0,0,0,0.5)] transition-transform duration-200 hover:scale-105">
+                  {renderizarMonumentoIsométrico(chave, Math.min(5, nivel))}
+                </div>
+
+                {/* Nome & Estrelas da Edificação em Badge Flutuante Discreto */}
+                <div className="mt-0.5 flex flex-col items-center pointer-events-none">
+                  <span className="text-[10px] font-black text-amber-200 px-2 py-0.5 rounded-full bg-slate-950/85 backdrop-blur-xs border border-amber-500/40 text-center tracking-tight whitespace-nowrap drop-shadow-md">
                     {infoAparencia.rotulo}
                   </span>
 

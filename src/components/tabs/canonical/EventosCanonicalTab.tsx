@@ -4,6 +4,7 @@ import { UserProfile } from "../../../types";
 import { IfesLiveEventsHub } from "../../../features/events/components/IfesLiveEventsHub";
 import { TournamentView } from "../../../features/tournaments/components/TournamentView";
 import { SeasonPassView } from "../../../features/seasons/components/SeasonPassView";
+import { HorizontalScrollMenu } from "../../ui/HorizontalScrollMenu";
 
 export type EventosSubView = "live" | "torneios" | "temporada";
 
@@ -55,7 +56,11 @@ export const EventosCanonicalTab: React.FC<EventosCanonicalTabProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+        <HorizontalScrollMenu
+          className="w-full sm:w-auto min-w-0"
+          innerClassName="flex items-center gap-2"
+          ariaLabel="Seções de Eventos"
+        >
           <button
             type="button"
             onClick={() => setActiveSubTab("live")}
@@ -94,7 +99,7 @@ export const EventosCanonicalTab: React.FC<EventosCanonicalTabProps> = ({
             <Flame className="w-4 h-4" />
             <span>Passe de Temporada</span>
           </button>
-        </div>
+        </HorizontalScrollMenu>
       </div>
 
       {activeSubTab === "live" && (

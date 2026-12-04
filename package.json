@@ -12,7 +12,7 @@
     "build:native": "npm run clean && vite build && npx cap sync android",
     "android:open": "npx cap open android",
     "check:i18n": "tsx scripts/check-i18n.ts",
-    "test": "tsx scripts/test-streak.ts && tsx scripts/test-regras.ts && tsx scripts/test-tombstones.ts && tsx scripts/test-economia-fluxo.ts && tsx scripts/test-multi-instituicao.ts && tsx scripts/test-cidades-idiomas.ts && tsx scripts/test-extrato-saidas.ts && tsx scripts/test-ava-games-ia.ts",
+    "test": "tsx scripts/test-streak.ts && tsx scripts/test-regras.ts && tsx scripts/test-tombstones.ts && tsx scripts/test-economia-fluxo.ts && tsx scripts/test-multi-instituicao.ts && tsx scripts/test-cidades-idiomas.ts && tsx scripts/test-extrato-saidas.ts && tsx scripts/test-ava-games-ia.ts && tsx scripts/test-account-cloud.ts",
     "test:instituicao": "tsx scripts/test-multi-instituicao.ts",
     "test:cidades": "tsx scripts/test-cidades-idiomas.ts",
     "test:regras": "tsx scripts/test-regras.ts",
@@ -20,6 +20,7 @@
     "test:economia": "tsx scripts/test-economia-fluxo.ts",
     "test:extrato": "tsx scripts/test-extrato-saidas.ts",
     "test:ava-games": "tsx scripts/test-ava-games-ia.ts",
+    "test:account": "tsx scripts/test-account-cloud.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

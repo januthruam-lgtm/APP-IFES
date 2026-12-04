@@ -30,6 +30,7 @@ import {
   X,
   Gamepad2,
 } from "lucide-react";
+import { HorizontalScrollMenu } from "../../ui/HorizontalScrollMenu";
 import {
   UserProfile,
   CourseTrack,
@@ -398,9 +399,9 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
   return (
     <div className="flex flex-col min-h-full pb-8">
       {/* 1. Header & Seletor de Áreas Acadêmicas (PARTE 1.2) */}
-      <div className="bg-[var(--app-card)] border-b border-[var(--app-border)] px-4 sm:px-8 py-3 relative sm:sticky sm:top-[56px] z-20 backdrop-blur-md">
+      <div className="bg-[var(--app-card)] border-b border-[var(--app-border)] px-4 sm:px-8 py-3 relative sm:sticky sm:top-0 z-20 backdrop-blur-md">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 rounded-2xl bg-[var(--app-primary)]/10 text-[var(--app-primary)] flex items-center justify-center font-bold">
               <BookOpen className="w-5 h-5" />
             </div>
@@ -415,7 +416,11 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
           </div>
 
           {/* Abas Acadêmicas Oficiais */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+          <HorizontalScrollMenu
+            className="w-full sm:w-auto sm:max-w-[65%] min-w-0"
+            innerClassName="flex items-center gap-1.5 pb-0.5"
+            ariaLabel="Áreas acadêmicas"
+          >
             {[
               { id: "materias" as AcademicMainSection, label: "Matérias", icon: BookOpen },
               { id: "atividades" as AcademicMainSection, label: "Atividades", icon: FileText, badge: allAssignments.length },
@@ -451,7 +456,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollMenu>
         </div>
       </div>
 
@@ -504,7 +509,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
               </div>
 
               {/* Lista de Matérias */}
-              <div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-[60vh] overflow-y-auto custom-scrollbar overscroll-contain pr-1">
                 {filteredCourses.length === 0 ? (
                   <div className="p-4 text-center text-xs text-[var(--app-text-muted)]">
                     Nenhuma disciplina encontrada.
@@ -631,7 +636,11 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                     </p>
 
                     {/* Sub-navegação Interna da Matéria */}
-                    <div className="flex items-center gap-2 pt-2 border-t border-[var(--app-border)] overflow-x-auto scrollbar-none">
+                    <HorizontalScrollMenu
+                      className="pt-2 border-t border-[var(--app-border)]"
+                      innerClassName="flex items-center gap-2"
+                      ariaLabel="Sub-navegação da disciplina"
+                    >
                       {[
                         { id: "atividades" as const, label: `Atividades (${currentCourseAssignments.length})`, icon: FileText },
                         { id: "materiais" as const, label: "Materiais de Apoio", icon: FolderOpen },
@@ -656,7 +665,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                           </button>
                         );
                       })}
-                    </div>
+                    </HorizontalScrollMenu>
                   </div>
 
                   {/* Conteúdo da Sub-Aba Interna da Matéria */}
@@ -913,7 +922,11 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
         {activeSection === "ferramentas" && (
           <div className="space-y-6">
             {/* Seletor de Ferramenta */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none border-b border-[var(--app-border)]">
+            <HorizontalScrollMenu
+              className="pb-2 border-b border-[var(--app-border)]"
+              innerClassName="flex items-center gap-1.5"
+              ariaLabel="Ferramentas de estudo"
+            >
               {[
                 { id: "tarefas" as AcademicToolId, label: "Organizador de Tarefas", icon: ListTodo },
                 { id: "agenda" as AcademicToolId, label: "Agenda Acadêmica", icon: Calendar },
@@ -942,7 +955,7 @@ export const EstudarTab: React.FC<EstudarTabProps> = ({
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollMenu>
 
             {/* Conteúdo da Ferramenta */}
             <div className="pt-2">

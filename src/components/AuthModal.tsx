@@ -28,10 +28,22 @@ import {
   enviarEmailRecuperacaoSenha,
   getAuthErrorMessage,
 } from "../services/authService";
+import { auth } from "../lib/firebase";
+import {
+  resolveCloudAccount,
+  resolveOrCreateCanonicalUid,
+  ResolvedCloudAccount,
+} from "../services/accountCloudService";
 
 interface AuthModalProps {
   isOpen: boolean;
-  onLogin: (email: string, name?: string, ifesAccount?: IfesAccountInfo, avatar?: string) => void;
+  onLogin: (
+    email: string,
+    name?: string,
+    ifesAccount?: IfesAccountInfo,
+    avatar?: string,
+    resolvedCloud?: ResolvedCloudAccount | null
+  ) => void;
 }
 
 const CAMPUS_OPTIONS = IFES_CAMPUSES_LIST;
@@ -100,13 +112,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
       const campusObj = CAMPUS_OPTIONS.find((c) => c.url === campusUrl);
       const campusName = campusObj ? campusObj.name : "IFES - Cefor";
 
+      const cleanMatricula = matricula.trim();
+      const cleanEmail = email.trim();
+      const initialCanonicalUid = await resolveOrCreateCanonicalUid({
+        authUid: auth.currentUser?.uid,
+        email: cleanEmail,
+        matricula: cleanMatricula,
+      });
+
       const connectRes = await avaConnectionManager.connectAva({
         campusUrl,
         campusName,
-        username: matricula.trim(),
+        username: cleanMatricula,
         password: password.trim(),
         isPermanent: rememberMe,
-        uid: email.trim() || matricula.trim(),
+        uid: initialCanonicalUid,
       });
 
       if (!connectRes.success) {
@@ -123,17 +143,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
         return;
       }
 
-      const ifesAccount: IfesAccountInfo = connectRes.account || {
+      const baseIfesAccount: IfesAccountInfo = connectRes.account || {
         connected: true,
-        username: matricula.trim(),
-        fullname: realName.trim() || matricula.trim(),
-        matricula: matricula.trim(),
-        email: email.trim(),
+        username: cleanMatricula,
+        fullname: realName.trim() || cleanMatricula,
+        matricula: cleanMatricula,
+        email: cleanEmail,
         campusUrl,
         campusName,
         department: "Ensino Técnico / Graduação IFES",
         lastSync: "Conectado em " + new Date().toLocaleDateString(),
-        token: "moodle_auth_student_token",
+      };
+
+      const resolvedCloud = await resolveCloudAccount({
+        authUid: auth.currentUser?.uid,
+        email: cleanEmail || baseIfesAccount.email,
+        matricula: baseIfesAccount.matricula || cleanMatricula,
+      });
+
+      const resolvedEmail =
+        cleanEmail ||
+        resolvedCloud?.profile.email ||
+        baseIfesAccount.email ||
+        "";
+
+      const ifesAccount: IfesAccountInfo = {
+        ...(resolvedCloud?.profile.ifesAccount || {}),
+        ...baseIfesAccount,
+        matricula: baseIfesAccount.matricula || cleanMatricula,
+        email: resolvedEmail || baseIfesAccount.email,
       };
 
       setMessage({
@@ -142,7 +180,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
       });
 
       setTimeout(() => {
-        onLogin(email.trim(), realName.trim() || ifesAccount.fullname, ifesAccount);
+        onLogin(
+          resolvedEmail,
+          realName.trim() || resolvedCloud?.profile.name || ifesAccount.fullname,
+          ifesAccount,
+          resolvedCloud?.profile.avatar,
+          resolvedCloud
+        );
       }, 400);
     } catch (err: unknown) {
       const errMsg =
@@ -159,17 +203,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
     setIsLoading(true);
     try {
       const { user: fbUser, profile, confirmationMessage } = await entrarComGoogle();
-      const studentName = fbUser.displayName || profile.name || "Estudante";
+      const studentName =
+        profile.name && profile.name !== "Estudante"
+          ? profile.name
+          : fbUser.displayName || "Estudante";
       setMessage({
         text: `Login com Google realizado! ${confirmationMessage}`,
         type: "success",
       });
       setTimeout(() => {
         onLogin(
-          fbUser.email || profile.email,
+          profile.email || fbUser.email || "",
           studentName,
-          undefined,
-          fbUser.photoURL || undefined
+          profile.ifesAccount,
+          profile.avatar || fbUser.photoURL || undefined
         );
       }, 700);
     } catch (err: any) {
@@ -232,14 +279,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
         const { user: fbUser, profile, confirmationMessage } = await cadastrarComEmailESenha(
           email.trim(),
           password.trim(),
-          realName.trim()
+          realName.trim(),
+          matricula.trim() || undefined
         );
         setMessage({
           text: `Conta criada com sucesso! ${confirmationMessage}`,
           type: "success",
         });
         setTimeout(() => {
-          onLogin(fbUser.email || email.trim(), realName.trim() || profile.name);
+          onLogin(
+            profile.email || fbUser.email || email.trim(),
+            profile.name || realName.trim(),
+            profile.ifesAccount,
+            profile.avatar || fbUser.photoURL || undefined
+          );
         }, 700);
       } catch (err: any) {
         setMessage({ text: getAuthErrorMessage(err.code || ""), type: "error" });
@@ -261,7 +314,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
         type: "success",
       });
       setTimeout(() => {
-        onLogin(fbUser.email || email.trim(), fbUser.displayName || profile.name);
+        onLogin(
+          profile.email || fbUser.email || email.trim(),
+          profile.name || fbUser.displayName || undefined,
+          profile.ifesAccount,
+          profile.avatar || fbUser.photoURL || undefined
+        );
       }, 700);
     } catch (err: any) {
       setMessage({ text: getAuthErrorMessage(err.code || ""), type: "error" });
@@ -346,7 +404,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="overflow-y-auto flex-1 pr-0.5 space-y-3 relative z-10 scrollbar-none">
+        <div className="overflow-y-auto flex-1 min-h-0 custom-scrollbar overscroll-contain pr-0.5 space-y-3 relative z-10">
           {authType === "ifes" ? (
             /* ================= IFES FORM ================= */
             <form onSubmit={handleIfesSubmit} className="space-y-3" autoComplete="off">
@@ -381,6 +439,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
                   className="w-full px-3 py-2 bg-[var(--app-card-secondary)] border border-[var(--app-border)] rounded-xl text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-primary)] transition min-h-[44px]"
                   required
                 />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[var(--app-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[var(--app-primary)]" />
+                  <span>E-mail para vincular conta (opcional)</span>
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seuemail@exemplo.com"
+                  className="w-full px-3 py-2 bg-[var(--app-card-secondary)] border border-[var(--app-border)] rounded-xl text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-primary)] transition min-h-[44px]"
+                />
+                <p className="text-[10px] text-[var(--app-text-muted)]">
+                  Associa sua matrícula e e-mail na nuvem para acessar sua conta em outros dispositivos.
+                </p>
               </div>
 
               <div className="space-y-1">
@@ -571,6 +646,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onLogin }) => {
                   required
                 />
               </div>
+
+              {/* Campo Matrícula Opcional (Cadastro) */}
+              {standardMode === "cadastro" && (
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[var(--app-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-[var(--app-primary)]" />
+                    <span>Matrícula IFES (opcional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={matricula}
+                    onChange={(e) => setMatricula(e.target.value)}
+                    placeholder="Ex: 20241IFES0482"
+                    className="w-full px-3 py-2 bg-[var(--app-card-secondary)] border border-[var(--app-border)] rounded-xl text-xs text-[var(--app-text)] outline-none focus:border-[var(--app-primary)] transition min-h-[44px]"
+                  />
+                </div>
+              )}
 
               {/* Campo Senha (Em Login e Cadastro) */}
               {standardMode !== "recuperar" && (

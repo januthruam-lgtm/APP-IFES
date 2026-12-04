@@ -45,6 +45,7 @@ import { carregarPerfilInstituicaoLocal, salvarPerfilInstituicaoLocal } from "..
 import { PerfilInstituicaoUsuario } from "../features/instituicao/types";
 import { getTemaAtual, aplicarTema, TemaTipo } from "../utils/themeManager";
 import { ProfilePhotoPicker } from "./ui/ProfilePhotoPicker";
+import { getEffectiveUserId } from "../utils/userUtils";
 
 export type SettingsTabId =
   | "idioma"
@@ -89,11 +90,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { settings: a11ySettings, updateSetting, resetDefaults } = useAccessibility();
 
   // Profile fields state
-  const [name, setName] = useState(user.name || "Ruam Sérgio de Sousa Januth");
-  const [email, setEmail] = useState(user.email || "ruamsergioj@gmail.com");
+  const [name, setName] = useState(user.name || "");
+  const [email, setEmail] = useState(user.email || user.ifesAccount?.email || "");
   const [avatar, setAvatar] = useState<string | undefined>(user.avatar);
   const [moodleUsername, setMoodleUsername] = useState(
-    user.ifesAccount?.username || user.ifesAccount?.matricula || "20241IFES0482"
+    user.ifesAccount?.matricula || user.ifesAccount?.username || ""
   );
   const [campusUrl, setCampusUrl] = useState(
     user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br"
@@ -102,7 +103,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     user.ifesAccount?.campusName || "IFES - Cefor (AVA3)"
   );
   const [courseProgram, setCourseProgram] = useState(
-    user.ifesAccount?.department || "Técnico Integrado em Administração - 2º Ano"
+    user.ifesAccount?.department || ""
   );
   const [directAvaLink, setDirectAvaLink] = useState(
     user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br"
@@ -169,13 +170,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
-      setName(user.name || "Ruam Sérgio de Sousa Januth");
-      setEmail(user.email || "ruamsergioj@gmail.com");
+      setName(user.name || "");
+      setEmail(user.email || user.ifesAccount?.email || "");
       setAvatar(user.avatar);
-      setMoodleUsername(user.ifesAccount?.username || user.ifesAccount?.matricula || "20241IFES0482");
+      setMoodleUsername(user.ifesAccount?.matricula || user.ifesAccount?.username || "");
       setCampusUrl(user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br");
       setCampusName(user.ifesAccount?.campusName || "IFES - Cefor (AVA3)");
-      setCourseProgram(user.ifesAccount?.department || "Técnico Integrado em Administração - 2º Ano");
+      setCourseProgram(user.ifesAccount?.department || "");
       setDirectAvaLink(user.ifesAccount?.campusUrl || "https://ava3.cefor.ifes.edu.br");
     }
   }, [isOpen, initialTab, user]);
@@ -206,30 +207,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ? directAvaLink.trim()
       : `https://${directAvaLink.trim()}`;
 
+    const cleanMatricula = moodleUsername.trim();
+    const cleanEmail = email.trim();
+    const cleanName = name.trim() || user.name || "Estudante";
+
     const updatedIfesAccount: IfesAccountInfo = {
       ...user.ifesAccount,
-      connected: true,
-      username: moodleUsername.trim() || user.ifesAccount?.username || "20241IFES0482",
-      fullname: name.trim() || user.name,
-      matricula: moodleUsername.trim(),
-      email: email.trim(),
+      connected: Boolean(cleanMatricula || user.ifesAccount?.connected),
+      username: cleanMatricula || user.ifesAccount?.username || "",
+      fullname: cleanName,
+      matricula: cleanMatricula,
+      email: cleanEmail,
       campusUrl: cleanUrl || campusUrl,
       campusName,
       department: courseProgram.trim(),
       lastSync: "Atualizado em " + new Date().toLocaleDateString(),
-      token: user.ifesAccount?.token || "moodle_mobile_cefor_auth",
+      token: user.ifesAccount?.token,
     };
 
-    const userId = user.id || user.uid || "local-user";
-    saveUserMoodleCreds(userId, {
-      username: moodleUsername.trim(),
-      campusUrl: cleanUrl || campusUrl,
-      lastUpdated: Date.now(),
-    });
+    const userId = getEffectiveUserId(user);
+    if (userId && userId !== "local_user") {
+      saveUserMoodleCreds(userId, {
+        username: cleanMatricula,
+        campusUrl: cleanUrl || campusUrl,
+        lastUpdated: Date.now(),
+      });
+    }
 
     onSaveUser({
-      name: name.trim(),
-      email: email.trim(),
+      name: cleanName,
+      email: cleanEmail,
       avatar: avatar || "",
       ifesAccount: updatedIfesAccount,
     });
@@ -380,7 +387,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               aria-label="Categorias de configurações"
               className={`flex-1 transition-all ${
                 isTabsWrapped
-                  ? "flex flex-wrap gap-1.5 sm:gap-2 py-0.5 max-h-48 overflow-y-auto"
+                  ? "flex flex-wrap gap-1.5 sm:gap-2 py-0.5 max-h-48 overflow-y-auto custom-scrollbar overscroll-contain"
                   : "flex flex-nowrap overflow-x-auto gap-1.5 sm:gap-2 py-0.5 scroll-smooth"
               }`}
               style={{
@@ -467,7 +474,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           role="tabpanel"
           id={`settings-tabpanel-${activeTab}`}
           aria-labelledby={`settings-tab-${activeTab}`}
-          className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-4 sm:p-6 space-y-6"
         >
           {/* ======================================================== */}
           {/* ABA 1: IDIOMA & REGIÃO */}
@@ -859,9 +866,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Ex: ruamsergioj@gmail.com"
+                    placeholder="seuemail@exemplo.com"
                     className="w-full px-4 py-2.5 bg-[var(--app-bg)] border border-[var(--app-border)] rounded-xl text-xs text-[var(--app-text)] focus:border-[var(--app-primary)] outline-none transition font-mono"
-                    required
                   />
                 </div>
               </div>

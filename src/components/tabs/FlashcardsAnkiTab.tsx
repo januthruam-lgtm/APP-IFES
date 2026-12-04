@@ -7,6 +7,7 @@ import {
 import { UserProfile, FlashcardItem, CourseTrack } from "../../types";
 import { DEFAULT_OFFLINE_DECKS, DEFAULT_OFFLINE_FLASHCARDS, DeckInfo } from "../../data/offlineFlashcards";
 import confetti from "canvas-confetti";
+import { HorizontalScrollMenu } from "../ui/HorizontalScrollMenu";
 
 interface FlashcardsAnkiTabProps {
   user: UserProfile;
@@ -106,7 +107,10 @@ export const FlashcardsAnkiTab: React.FC<FlashcardsAnkiTabProps> = ({
       </div>
 
       {/* Decks Selector Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <HorizontalScrollMenu
+        innerClassName="flex items-center gap-2 pb-2"
+        ariaLabel="Seleção de baralho de flashcards"
+      >
         {decks.map((d) => (
           <button
             key={d.id}
@@ -126,7 +130,7 @@ export const FlashcardsAnkiTab: React.FC<FlashcardsAnkiTabProps> = ({
             <span>{d.title}</span>
           </button>
         ))}
-      </div>
+      </HorizontalScrollMenu>
 
       {/* Flashcard Area */}
       {currentCard ? (

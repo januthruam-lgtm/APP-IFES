@@ -24,6 +24,7 @@ import {
 } from "../utils/courseSync";
 import { avaApiClient } from "../utils/avaApi";
 import { avaConnectionManager } from "../utils/avaConnectionManager";
+import { HorizontalScrollMenu } from "./ui/HorizontalScrollMenu";
 
 interface IfesProfileCoursesManagerProps {
   isOpen: boolean;
@@ -241,7 +242,7 @@ export const IfesProfileCoursesManager: React.FC<IfesProfileCoursesManagerProps>
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-5 sm:p-6 border-b border-emerald-500/20 flex items-center justify-between bg-[#141b17]">
+        <div className="p-5 sm:p-6 border-b border-emerald-500/20 flex items-center justify-between bg-[#141b17] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
               <School className="w-6 h-6" />
@@ -271,75 +272,81 @@ export const IfesProfileCoursesManager: React.FC<IfesProfileCoursesManagerProps>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-white/10 bg-[#0e1310] px-3 sm:px-4 pt-2 gap-1.5 overflow-x-auto text-xs scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setActiveTab("manage")}
-            className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === "manage"
-                ? "border-emerald-400 text-emerald-300"
-                : "border-transparent text-neutral-400 hover:text-white"
-            }`}
+        <div className="border-b border-white/10 bg-[#0e1310] px-3 sm:px-4 pt-2 shrink-0">
+          <HorizontalScrollMenu
+            innerClassName="flex gap-1.5 text-xs"
+            buttonClassName="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-white/5 text-neutral-300 hover:text-white hover:bg-white/15 border border-white/10 transition cursor-pointer disabled:opacity-25 disabled:pointer-events-none mb-2"
+            ariaLabel="Abas de gerenciamento de matérias"
           >
-            <BookOpen className="w-4 h-4" />
-            Minhas Matérias ({currentCourses.length})
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("manage")}
+              className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ${
+                activeTab === "manage"
+                  ? "border-emerald-400 text-emerald-300"
+                  : "border-transparent text-neutral-400 hover:text-white"
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              Minhas Matérias ({currentCourses.length})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("paste")}
-            className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === "paste"
-                ? "border-emerald-400 text-emerald-300"
-                : "border-transparent text-neutral-400 hover:text-white"
-            }`}
-          >
-            <Clipboard className="w-4 h-4" />
-            Colar do AVA IFES
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("paste")}
+              className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ${
+                activeTab === "paste"
+                  ? "border-emerald-400 text-emerald-300"
+                  : "border-transparent text-neutral-400 hover:text-white"
+              }`}
+            >
+              <Clipboard className="w-4 h-4" />
+              Colar do AVA IFES
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("presets")}
-            className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === "presets"
-                ? "border-emerald-400 text-emerald-300"
-                : "border-transparent text-neutral-400 hover:text-white"
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            Grades Oficiais IFES
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("presets")}
+              className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ${
+                activeTab === "presets"
+                  ? "border-emerald-400 text-emerald-300"
+                  : "border-transparent text-neutral-400 hover:text-white"
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              Grades Oficiais IFES
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("apiSync")}
-            className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === "apiSync"
-                ? "border-emerald-400 text-emerald-300"
-                : "border-transparent text-neutral-400 hover:text-white"
-            }`}
-          >
-            <Radio className="w-4 h-4" />
-            Sincronização API
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("apiSync")}
+              className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ${
+                activeTab === "apiSync"
+                  ? "border-emerald-400 text-emerald-300"
+                  : "border-transparent text-neutral-400 hover:text-white"
+              }`}
+            >
+              <Radio className="w-4 h-4" />
+              Sincronização API
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("addManual")}
-            className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === "addManual"
-                ? "border-emerald-400 text-emerald-300"
-                : "border-transparent text-neutral-400 hover:text-white"
-            }`}
-          >
-            <Plus className="w-4 h-4" />
-            Adicionar Manual
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("addManual")}
+              className={`pb-3 px-3 font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 ${
+                activeTab === "addManual"
+                  ? "border-emerald-400 text-emerald-300"
+                  : "border-transparent text-neutral-400 hover:text-white"
+              }`}
+            >
+              <Plus className="w-4 h-4" />
+              Adicionar Manual
+            </button>
+          </HorizontalScrollMenu>
         </div>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 custom-scrollbar overscroll-contain space-y-4">
           {feedbackMessage && (
             <div
               className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 shadow-xs ${
@@ -406,7 +413,7 @@ export const IfesProfileCoursesManager: React.FC<IfesProfileCoursesManagerProps>
               </div>
 
               {/* Course Items List */}
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-80 overflow-y-auto custom-scrollbar overscroll-contain pr-1">
                 {filteredCurrentCourses.length === 0 ? (
                   <div className="text-center py-10 bg-[#161c18] rounded-2xl border border-white/5 space-y-3 p-6">
                     <BookOpen className="w-10 h-10 text-emerald-400/50 mx-auto" />
@@ -693,7 +700,7 @@ export const IfesProfileCoursesManager: React.FC<IfesProfileCoursesManagerProps>
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-emerald-500/20 flex items-center justify-between bg-[#141b17]">
+        <div className="p-4 sm:p-5 border-t border-emerald-500/20 flex items-center justify-between bg-[#141b17] shrink-0">
           <span className="text-xs text-neutral-300 font-mono">
             {currentCourses.length} disciplina(s) no perfil
           </span>

@@ -18,6 +18,7 @@ import {
 import { UserProfile, TrackModule, CourseTrack } from "../../types";
 import { CourseMember } from "../../utils/courseParticipants";
 import { CourseWorkspaceView } from "../CourseWorkspaceView";
+import { HorizontalScrollMenu } from "../ui/HorizontalScrollMenu";
 
 interface SequenceTrackTabProps {
   modules: TrackModule[];
@@ -133,7 +134,10 @@ export const SequenceTrackTab: React.FC<SequenceTrackTabProps> = ({
 
       {/* Courses Switcher Bar */}
       {courses.length > 1 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+        <HorizontalScrollMenu
+          innerClassName="flex items-center gap-2 pb-2"
+          ariaLabel="Disciplinas"
+        >
           <span className="text-[10px] font-bold uppercase text-[var(--app-text-muted)] shrink-0 pr-2">
             Disciplinas:
           </span>
@@ -154,7 +158,7 @@ export const SequenceTrackTab: React.FC<SequenceTrackTabProps> = ({
               </button>
             );
           })}
-        </div>
+        </HorizontalScrollMenu>
       )}
 
       {/* Modules Roadmap Grid */}

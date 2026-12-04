@@ -208,7 +208,7 @@ export const WhatsAppChatModal: React.FC<WhatsAppChatModalProps> = ({
         </div>
 
         {/* Messages List Area */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-4 space-y-2.5">
           {messages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2 opacity-60">
               <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold">
@@ -256,13 +256,13 @@ export const WhatsAppChatModal: React.FC<WhatsAppChatModalProps> = ({
 
         {/* Emoji Selector Bar */}
         {showEmojiPicker && (
-          <div className="bg-[#f0f2f5] dark:bg-[#202c33] p-2 border-t border-neutral-200/50 dark:border-neutral-700/50 flex items-center gap-2 overflow-x-auto">
+          <div className="bg-[#f0f2f5] dark:bg-[#202c33] p-2 border-t border-neutral-200/50 dark:border-neutral-700/50 flex items-center gap-2 overflow-x-auto custom-scrollbar shrink-0">
             {QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => handleAddEmoji(emoji)}
-                className="text-lg p-1 hover:scale-125 transition cursor-pointer"
+                className="text-lg p-1 hover:scale-125 transition cursor-pointer shrink-0"
               >
                 {emoji}
               </button>

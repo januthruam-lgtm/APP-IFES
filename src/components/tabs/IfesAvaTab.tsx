@@ -30,6 +30,7 @@ import {
   Gamepad2,
 } from "lucide-react";
 import { useAccessibility } from "../../lib/accessibility";
+import { HorizontalScrollMenu } from "../ui/HorizontalScrollMenu";
 import { UserProfile, IfesCourse, IfesAssignment, IfesAccountInfo } from "../../types";
 import {
   loadSyncedCourses,
@@ -61,6 +62,7 @@ import { CourseWorkspaceView } from "../CourseWorkspaceView";
 import { SubmitAssignmentModal } from "../ava/SubmitAssignmentModal";
 import { IfesProfileCoursesManager } from "../IfesProfileCoursesManager";
 import { AvaForumsView } from "../ava/AvaForumsView";
+import { getEffectiveUserId } from "../../utils/userUtils";
 
 export interface IfesAvaTabProps {
   user: UserProfile;
@@ -104,7 +106,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   const { isReducedMotion } = useAccessibility();
 
   // Acordeão de Matérias com persistência por usuário
-  const userAccordionKey = `brain_studio_courses_accordion_${user.id || user.uid || "local"}`;
+  const userAccordionKey = `brain_studio_courses_accordion_${getEffectiveUserId(user)}`;
   const [expandedCourseIds, setExpandedCourseIds] = useState<Record<string, boolean>>(() => {
     try {
       const raw = localStorage.getItem(userAccordionKey);
@@ -154,7 +156,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   }, [propCourses]);
 
   const campusName = user.ifesAccount?.campusName || "IFES - Cefor / Campus Serra";
-  const matricula = user.ifesAccount?.matricula || "20241IFES0482";
+  const matricula = user.ifesAccount?.matricula || user.ifesAccount?.username || "";
 
   const handleUpdateCourseList = (updated: IfesCourse[]) => {
     setCourses(updated);
@@ -172,7 +174,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   const [showConfirmEmpty, setShowConfirmEmpty] = useState(false);
 
   const handleSoftDeleteCourse = async (course: IfesCourse) => {
-    const userId = user.id || user.uid || "local-student";
+    const userId = getEffectiveUserId(user);
     await excludeCourse(userId, course);
     const updated = courses.filter((c) => c.id !== course.id);
     handleUpdateCourseList(updated);
@@ -182,7 +184,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   };
 
   const handleRestoreCourse = async (item: TombstoneItem) => {
-    const userId = user.id || user.uid || "local-student";
+    const userId = getEffectiveUserId(user);
     await restoreCourse(userId, item.key);
     const restoredCourse: IfesCourse = {
       id: item.id || `restored-${item.key}`,
@@ -202,7 +204,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   };
 
   const handlePermanentDelete = async (item: TombstoneItem) => {
-    const userId = user.id || user.uid || "local-student";
+    const userId = getEffectiveUserId(user);
     await deleteCoursePermanently(userId, item.key);
     setExcludedCourses(getExcludedCoursesList());
     setConfirmDeleteTombstone(null);
@@ -211,7 +213,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   };
 
   const handleEmptyAllExcluded = async () => {
-    const userId = user.id || user.uid || "local-student";
+    const userId = getEffectiveUserId(user);
     await emptyExcludedCourses(userId);
     setExcludedCourses([]);
     setShowConfirmEmpty(false);
@@ -232,7 +234,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
   };
 
   const handleSyncFromApi = async () => {
-    const userUid = user.id || user.uid || "local-student";
+    const userUid = getEffectiveUserId(user);
     const stored = await avaConnectionManager.getStoredCredentials(userUid);
 
     setIsSyncingApi(true);
@@ -416,7 +418,11 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto border-b border-[var(--app-border)] pb-3 scrollbar-none">
+      <HorizontalScrollMenu
+        className="border-b border-[var(--app-border)] pb-3"
+        innerClassName="flex items-center gap-2"
+        ariaLabel="Navegação do AVA IFES"
+      >
         <button
           onClick={() => setActiveSubTab("courses")}
           className={`px-4 py-2 rounded-2xl text-xs font-black flex items-center gap-2 transition cursor-pointer shrink-0 ${
@@ -476,7 +482,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
           <MessageSquare className="w-4 h-4" />
           <span>Mensagens do Professor</span>
         </button>
-      </div>
+      </HorizontalScrollMenu>
 
       {/* Aviso de Idioma Original (se idioma não for pt-BR) */}
       {i18n.language && !i18n.language.startsWith("pt") && (
@@ -939,7 +945,7 @@ export const IfesAvaTab: React.FC<IfesAvaTabProps> = ({
             </div>
 
             {/* Logs Stream Body */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5 font-mono text-xs bg-[var(--app-bg)]/40">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain p-4 sm:p-5 space-y-2.5 font-mono text-xs bg-[var(--app-bg)]/40">
               {diagLogs.length === 0 ? (
                 <div className="py-16 text-center space-y-3">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center mx-auto">

@@ -4,7 +4,7 @@ import path from "path";
 import http from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import webpush from "web-push";
 import multer from "multer";
 
@@ -327,11 +327,14 @@ async function startServer() {
     _temperature = 0.4,
     label = "gemini"
   ): Promise<any | null> {
-    const models = ["gemini-3.1-flash-lite", "gemini-4-hydrogen"];
+    const models: Array<{ name: string; thinkingLevel: ThinkingLevel }> = [
+      { name: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL },
+      { name: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW },
+    ];
     lastGeminiFailureInfo = { reason: "AI_EMPTY_OR_TIMEOUT", retryAfterSeconds: 0 };
 
-    for (const model of models) {
-      const cooldownEnd = modelCooldownUntil.get(model) || 0;
+    for (const modelItem of models) {
+      const cooldownEnd = modelCooldownUntil.get(modelItem.name) || 0;
       if (Date.now() < cooldownEnd) {
         const remaining = Math.max(1, Math.ceil((cooldownEnd - Date.now()) / 1000));
         lastGeminiFailureInfo = { reason: "RATE_LIMITED", retryAfterSeconds: remaining };
@@ -344,10 +347,13 @@ async function startServer() {
           setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs)
         );
         const callPromise = ai.models.generateContent({
-          model,
+          model: modelItem.name,
           contents: prompt,
           config: {
             responseMimeType: "application/json",
+            thinkingConfig: {
+              thinkingLevel: modelItem.thinkingLevel,
+            },
           },
         });
         const response = await Promise.race([callPromise, timeoutPromise]);
@@ -359,22 +365,25 @@ async function startServer() {
           .replace(/\s*```$/, "")
           .trim();
         const parsed = JSON.parse(cleaned);
-        recordAiMetric(label, model, Date.now() - start, true);
+        recordAiMetric(label, modelItem.name, Date.now() - start, true);
         return parsed;
       } catch (err: any) {
-        recordAiMetric(label, model, Date.now() - start, false);
+        recordAiMetric(label, modelItem.name, Date.now() - start, false);
         const msg = String(err?.message || err || "");
         const status = Number(err?.status || err?.code || 0);
         if (status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
           const retrySec = parseRetryAfterSeconds(msg);
-          modelCooldownUntil.set(model, Date.now() + retrySec * 1000);
+          modelCooldownUntil.set(modelItem.name, Date.now() + retrySec * 1000);
           lastGeminiFailureInfo = { reason: "RATE_LIMITED", retryAfterSeconds: retrySec };
-          console.warn(`[${label}] Cota temporária atingida no modelo ${model} (aguardando ${retrySec}s).`);
+          console.warn(`[${label}] Cota temporária atingida no modelo ${modelItem.name} (aguardando ${retrySec}s).`);
+        } else if (status === 503 || msg.includes("503") || msg.includes("high demand") || msg.includes("UNAVAILABLE")) {
+          modelCooldownUntil.set(modelItem.name, Date.now() + 60 * 1000);
+          console.warn(`[${label}] Modelo ${modelItem.name} em alta demanda (503), cooldown de 60s ativado.`);
         } else if (status === 404 || msg.includes("404") || msg.includes("NOT_FOUND")) {
-          modelCooldownUntil.set(model, Date.now() + 10 * 60 * 1000);
-          console.warn(`[${label}] Modelo ${model} indisponível (404), alternando para fallback.`);
+          modelCooldownUntil.set(modelItem.name, Date.now() + 10 * 60 * 1000);
+          console.warn(`[${label}] Modelo ${modelItem.name} indisponível (404), alternando para fallback.`);
         } else {
-          console.warn(`[${label}] Falha com modelo ${model}:`, msg);
+          console.warn(`[${label}] Falha com modelo ${modelItem.name}:`, msg);
         }
       }
     }
@@ -2307,6 +2316,17 @@ Retorne JSON: { "subject": "${subject}", "challenges": [{ "id": "ch1", "title": 
       ? `\nMEMÓRIA AUTORIZADA DO ESTUDANTE (USE APENAS SE RELEVANTE PARA ADAPTAR A EXPLICAÇÃO, NUNCA MENCIONE A MEMÓRIA DIRETAMENTE SEM NECESSIDADE):\n${memoryItems.slice(0, 10).map((m) => `- ${m}`).join("\n")}`
       : "";
 
+    const isGeneralOrOptional = !courseName ||
+      courseName.toLowerCase() === "geral" ||
+      courseName.toLowerCase() === "general" ||
+      courseName.toLowerCase() === "livre" ||
+      courseName.toLowerCase().includes("opcional") ||
+      courseName.toLowerCase().includes("qualquer");
+
+    const subjectContext = isGeneralOrOptional
+      ? `Contexto de Disciplina: MODO ABERTO / MULTIDISCIPLINAR (A disciplina é OPCIONAL. O estudante pode perguntar livremente sobre qualquer matéria, tópico ou dúvida do conhecimento humano - Exatas, Humanas, Biológicas, Redação, Linguagens, Programação ou Geral. Responda diretamente ao tema da dúvida, com alta clareza didática, acolhimento e precisão, sem presumir nem impor restrições a uma disciplina específica).`
+      : `Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? `Resumo: ${courseSummary}` : ""}`;
+
     return `Você é a "Lumina IA", a tutora acadêmica inteligente, acolhedora, humana e paciente do Brain Studio.
 Você fala como uma tutora amiga, dedicada e compreensiva. Use frases curtas, vocabulário do dia a dia e um tom paciente e encorajador.
 
@@ -2352,7 +2372,7 @@ DIRETRIZES FUNDAMENTAIS OBRIGATÓRIAS:
    - Quando citar materiais da biblioteca ou dicionário, indique a fonte (ex.: Machado de Assis, Wiktionary, MEC).
 ${memoryBlock}
 
-Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? `Resumo: ${courseSummary}` : ""}`;
+${subjectContext}`;
   }
 
   // FALLBACK INTELIGENTE QUANDO O SERVIÇO EXTERNO ESTIVER EM ALTA DEMANDA
@@ -2373,13 +2393,13 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
       else if (op === "/" || op === "dividido") { res = n2 !== 0 ? n1 / n2 : NaN; opName = "divisão"; }
 
       if (language.startsWith("en")) {
-        return `The result of the ${opName} between **${n1}** and **${n2}** is **${res}**.\n\nStep-by-step:\n1. First number: ${n1}\n2. Operator: ${op}\n3. Second number: ${n2}\n4. **Final verified result = ${res}**\n\nWould you like to calculate another equation or apply this to your coursework?`;
+        return `The result of the ${opName} between **${n1}** and **${n2}** is **${res}**.\n\nStep-by-step:\n1. First number: ${n1}\n2. Operator: ${op}\n3. Second number: ${n2}\n4. **Final verified result = ${res}**\n\nWould you like to calculate another equation or explore a question?`;
       }
       if (language.startsWith("es")) {
-        return `El resultado de la operación entre **${n1}** y **${n2}** es igual a **${res}**.\n\nPaso a paso:\n1. Primer número: ${n1}\n2. Operador: ${op}\n3. Segundo número: ${n2}\n4. **Resultado final verificado = ${res}**\n\n¿Deseas resolver otro ejercicio o aplicar esto a una fórmula de tu curso?`;
+        return `El resultado de la operación entre **${n1}** y **${n2}** es igual a **${res}**.\n\nPaso a paso:\n1. Primer número: ${n1}\n2. Operador: ${op}\n3. Segundo número: ${n2}\n4. **Resultado final verificado = ${res}**\n\n¿Deseas resolver otro ejercicio o profundizar en tu duda?`;
       }
 
-      return `O resultado da ${opName} entre **${n1}** e **${n2}** é igual a **${res}**.\n\nPasso a passo:\n1. Primeiro valor: ${n1}\n2. Operador: ${op}\n3. Segundo valor: ${n2}\n4. **Resultado final verificado = ${res}**\n\nGostaria de resolver outro cálculo ou aplicar isso a uma fórmula da disciplina?`;
+      return `O resultado da ${opName} entre **${n1}** e **${n2}** é igual a **${res}**.\n\nPasso a passo:\n1. Primeiro valor: ${n1}\n2. Operador: ${op}\n3. Segundo valor: ${n2}\n4. **Resultado final verificado = ${res}**\n\nGostaria de resolver outro cálculo ou aprofundar na sua dúvida?`;
     }
 
     if (lower.includes("bhaskara") || lower.includes("quadratic") || lower.includes("equação do segundo grau") || lower.includes("raízes") || lower.includes("raices")) {
@@ -2402,15 +2422,22 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
       return `### Teorema de Pitágoras\n\nEm todo **triângulo retângulo**, o quadrado da hipotenusa é igual à soma dos quadrados dos catetos:\n\n$$a^2 = b^2 + c^2$$\n*(lê-se: hipotenusa ao quadrado é igual à soma do cateto b ao quadrado com o cateto c ao quadrado)*.\n\n**Exemplo clássico (3, 4, 5):**\n- Catetos: 3 e 4\n- $3^2 + 4^2 = 9 + 16 = 25$\n- Hipotenusa: $\\sqrt{25} = 5$.\n\nQual é a medida dos lados que você precisa encontrar?`;
     }
 
+    const isGeneral = !courseName ||
+      courseName.toLowerCase() === "geral" ||
+      courseName.toLowerCase() === "general" ||
+      courseName.toLowerCase().includes("opcional") ||
+      courseName.toLowerCase().includes("qualquer");
+    const subjectPrefix = isGeneral ? "" : ` na disciplina de **${courseName}**`;
+
     if (language.startsWith("en")) {
-      return `Hello! I am Lumina, your academic tutor at Brain Studio. Regarding your question on "${userPrompt}":\n\n1. **Core Concept:** In **${courseName}**, this concept focuses on clear cause-and-effect relationships and direct applications.\n2. **Practical Step:** To solve this with total accuracy, share your exercise data or assignment details so we can examine each step together!\n\nWhich specific aspect would you like to explore first?`;
+      return `Hello! I am Lumina, your academic tutor at Brain Studio. Regarding your question on "${userPrompt}":\n\n1. **Core Concept:** This concept focuses on clear cause-and-effect relationships and direct applications.\n2. **Practical Step:** To solve this with total accuracy, share your exercise data or assignment details so we can examine each step together!\n\nWhich specific aspect would you like to explore first?`;
     }
 
     if (language.startsWith("es")) {
-      return `¡Hola! Soy Lumina, tu tutora académica en Brain Studio. Sobre tu consulta acerca de "${userPrompt}":\n\n1. **Concepto Fundamental:** En **${courseName}**, este tema requiere comprender las definiciones clave y su aplicación práctica.\n2. **Orientación Práctica:** ¡Comparte los datos de tu ejercicio o tarea del IFES para analizar cada paso con total precisión!\n\n¿Qué parte te gustaría profundizar ahora?`;
+      return `¡Hola! Soy Lumina, tu tutora académica en Brain Studio. Sobre tu consulta${subjectPrefix} acerca de "${userPrompt}":\n\n1. **Concepto Fundamental:** Este tema requiere comprender las definiciones clave y su aplicación práctica.\n2. **Orientación Práctica:** ¡Comparte los datos de tu ejercicio o tarea para analizar cada paso con total precisión!\n\n¿Qué parte te gustaría profundizar ahora?`;
     }
 
-    return `Olá! Sou a Lumina, sua tutora no Brain Studio. Sobre a sua dúvida em **${courseName}** a respeito de "${userPrompt}":\n\n1. **Conceito Fundamental:** Na disciplina de ${courseName}, esse tópico exige compreendermos a relação direta de causa e efeito e a correta aplicação das definições.\n2. **Orientação Prática:** Para resolvermos com total precisão, compartilhe os dados do seu exercício ou a questão do AVA IFES para analisarmos cada etapa!\n\nQual parte específica você gostaria de aprofundar agora?`;
+    return `Olá! Sou a Lumina, sua tutora no Brain Studio. Sobre a sua dúvida${subjectPrefix} a respeito de "${userPrompt}":\n\n1. **Conceito Fundamental:** Esse tópico exige compreendermos a relação direta de causa e efeito e a correta aplicação das definições.\n2. **Orientação Prática:** Para resolvermos com total precisão, compartilhe os dados do seu exercício ou a questão para analisarmos cada etapa!\n\nQual parte específica você gostaria de aprofundar agora?`;
   }
 
   // ROTA PRINCIPAL DA LUMINA COM SUPORTE A STREAMING (SSE)
@@ -2435,10 +2462,14 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
       return res.status(400).json({ error: "Mensagem obrigatória" });
     }
 
-    // Configurar cabeçalhos para SSE (Server-Sent Events)
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
+    // Configurar cabeçalhos para SSE (Server-Sent Events com buffering desativado)
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    if (typeof (res as any).flushHeaders === "function") {
+      (res as any).flushHeaders();
+    }
 
     let clientClosed = false;
     req.on("close", () => {
@@ -2446,7 +2477,7 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
     });
 
     // Verificar limite diário no servidor se paywall estiver ativo
-    const quotaCheck = checkAndIncrementLuminaQuota(userId, isPro, false); // Por padrão flags.PAYWALL_ENABLED é false
+    const quotaCheck = checkAndIncrementLuminaQuota(userId, isPro, false);
     if (!quotaCheck.allowed) {
       if (!clientClosed && !res.writableEnded) {
         res.write(`data: ${JSON.stringify({ error: "daily_limit_reached", limit: quotaCheck.limit })}\n\n`);
@@ -2467,13 +2498,19 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
       memoryItems: memoryEnabled ? memoryItems : [],
     });
 
-    // Sanitização rigorosa do histórico (últimas 12 mensagens, roles 'user' e 'model')
-    const sanitizedHistory = (Array.isArray(history) ? history.slice(-12) : [])
+    // Sanitização rigorosa do histórico (últimas 10 mensagens)
+    const sanitizedHistory = (Array.isArray(history) ? history.slice(-10) : [])
       .filter((item: any) => item && (item.content || item.text))
       .map((item: any) => ({
         role: item.role === "assistant" || item.role === "lumina" || item.role === "model" ? "model" : "user",
         parts: [{ text: String(item.content || item.text).trim() }],
-      }));
+      }))
+      .filter((item: any) => item.parts[0].text.length > 0);
+
+    // O Gemini API exige estritamente que conversas multi-turn iniciem com turno de 'user'
+    while (sanitizedHistory.length > 0 && sanitizedHistory[0].role === "model") {
+      sanitizedHistory.shift();
+    }
 
     const contents = [
       ...sanitizedHistory,
@@ -2484,23 +2521,34 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
     ];
 
     const ai = getGeminiClient();
-    const candidateModels = [
-      "gemini-3.1-flash-lite",
-      "gemini-4-hydrogen",
+    // Prioriza o modelo mais rápido e estável (gemini-3.1-flash-lite responde em <1s sem fila)
+    const candidateModels: Array<{ name: string; thinkingLevel: ThinkingLevel }> = [
+      { name: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL },
+      { name: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW },
     ];
 
     let streamSucceeded = false;
     const streamStart = Date.now();
 
     if (ai) {
-      for (const modelName of candidateModels) {
+      for (const candidate of candidateModels) {
         if (clientClosed) break;
+
+        // Pula modelo se estiver em cooldown por alta demanda (503/429)
+        const cooldownEnd = modelCooldownUntil.get(candidate.name) || 0;
+        if (Date.now() < cooldownEnd) {
+          continue;
+        }
+
         try {
           const responseStream = await ai.models.generateContentStream({
-            model: modelName,
+            model: candidate.name,
             contents,
             config: {
               systemInstruction,
+              thinkingConfig: {
+                thinkingLevel: candidate.thinkingLevel,
+              },
             },
           });
 
@@ -2509,21 +2557,31 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
             const chunkText = chunk.text || chunk.candidates?.[0]?.content?.parts?.[0]?.text;
             if (chunkText) {
               res.write(`data: ${JSON.stringify({ chunk: chunkText })}\n\n`);
+              if (typeof (res as any).flush === "function") {
+                (res as any).flush();
+              }
             }
           }
 
           streamSucceeded = true;
           const durationMs = Date.now() - streamStart;
-          recordAiMetric("/api/socratic/chat/stream", modelName, durationMs, true);
+          recordAiMetric("/api/socratic/chat/stream", candidate.name, durationMs, true);
           break;
         } catch (modelErr: any) {
           if (clientClosed || modelErr?.name === "AbortError") break;
-          console.warn(`Tentativa com modelo ${modelName} falhou:`, modelErr?.status || modelErr?.message);
+          const status = Number(modelErr?.status || modelErr?.code || 0);
+          const msg = String(modelErr?.message || modelErr || "");
+          if (status === 503 || msg.includes("503") || msg.includes("high demand") || msg.includes("UNAVAILABLE")) {
+            modelCooldownUntil.set(candidate.name, Date.now() + 60 * 1000);
+          } else if (status === 429 || msg.includes("429")) {
+            modelCooldownUntil.set(candidate.name, Date.now() + 60 * 1000);
+          }
+          console.warn(`Tentativa com modelo ${candidate.name} falhou:`, status || msg);
         }
       }
     }
 
-    // Se nenhum modelo externo respondeu (ex: demanda 503), gera fallback estruturado em stream
+    // Se nenhum modelo externo respondeu (ex: demanda 503 ou offline), gera fallback estruturado imediato
     if (!streamSucceeded && !clientClosed && !res.writableEnded) {
       const fallbackReply = generatePedagogicalFallbackResponse(userText, courseName, language, plainLanguage);
       const words = fallbackReply.split(" ");
@@ -2531,12 +2589,18 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
         if (clientClosed || res.writableEnded) break;
         const slice = words.slice(i, i + 3).join(" ") + " ";
         res.write(`data: ${JSON.stringify({ chunk: slice })}\n\n`);
-        await new Promise((r) => setTimeout(r, 40));
+        if (typeof (res as any).flush === "function") {
+          (res as any).flush();
+        }
+        await new Promise((r) => setTimeout(r, 20));
       }
     }
 
     if (!clientClosed && !res.writableEnded) {
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      if (typeof (res as any).flush === "function") {
+        (res as any).flush();
+      }
       res.end();
     }
   });
@@ -2574,12 +2638,17 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
         plainLanguage,
       });
 
-      const sanitizedHistory = (Array.isArray(history) ? history.slice(-12) : [])
+      const sanitizedHistory = (Array.isArray(history) ? history.slice(-10) : [])
         .filter((item: any) => item && (item.content || item.text))
         .map((item: any) => ({
           role: item.role === "assistant" || item.role === "lumina" || item.role === "model" ? "model" : "user",
           parts: [{ text: String(item.content || item.text).trim() }],
-        }));
+        }))
+        .filter((item: any) => item.parts[0].text.length > 0);
+
+      while (sanitizedHistory.length > 0 && sanitizedHistory[0].role === "model") {
+        sanitizedHistory.shift();
+      }
 
       const contents = [
         ...sanitizedHistory,
@@ -2590,21 +2659,29 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
       ];
 
       const ai = getGeminiClient();
-      const candidateModels = [
-        "gemini-3.1-flash-lite",
-        "gemini-4-hydrogen",
+      const candidateModels: Array<{ name: string; thinkingLevel: ThinkingLevel }> = [
+        { name: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL },
+        { name: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW },
       ];
 
       let replyText = "";
       const syncStart = Date.now();
       if (ai) {
-        for (const modelName of candidateModels) {
+        for (const candidate of candidateModels) {
+          const cooldownEnd = modelCooldownUntil.get(candidate.name) || 0;
+          if (Date.now() < cooldownEnd) {
+            continue;
+          }
+
           try {
             const response = await ai.models.generateContent({
-              model: modelName,
+              model: candidate.name,
               contents,
               config: {
                 systemInstruction,
+                thinkingConfig: {
+                  thinkingLevel: candidate.thinkingLevel,
+                },
               },
             });
 
@@ -2612,11 +2689,16 @@ Contexto do Curso: ${courseName} (Módulo: ${currentModule}). ${courseSummary ? 
             if (candidateText && candidateText.trim()) {
               replyText = candidateText.trim();
               const durationMs = Date.now() - syncStart;
-              recordAiMetric("/api/socratic/chat", modelName, durationMs, true);
+              recordAiMetric("/api/socratic/chat", candidate.name, durationMs, true);
               break;
             }
           } catch (modelErr: any) {
-            console.warn(`Tentativa síncrona com ${modelName} falhou:`, modelErr?.status || modelErr?.message);
+            const status = Number(modelErr?.status || modelErr?.code || 0);
+            const msg = String(modelErr?.message || modelErr || "");
+            if (status === 503 || msg.includes("503") || msg.includes("high demand") || msg.includes("UNAVAILABLE")) {
+              modelCooldownUntil.set(candidate.name, Date.now() + 60 * 1000);
+            }
+            console.warn(`Tentativa síncrona com ${candidate.name} falhou:`, status || msg);
           }
         }
       }

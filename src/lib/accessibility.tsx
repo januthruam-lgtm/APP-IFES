@@ -166,18 +166,48 @@ export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [settings.librasEnabled]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onHydrate = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const incoming = detail?.accessibility || detail;
+      if (incoming && typeof incoming === "object") {
+        setSettings((prev) => ({ ...prev, ...incoming }));
+      }
+    };
+    window.addEventListener("brainstudio:accessibility-hydrate", onHydrate);
+    return () => window.removeEventListener("brainstudio:accessibility-hydrate", onHydrate);
+  }, []);
+
   const updateSetting = <K extends keyof AccessibilitySettings>(
     key: K,
     value: AccessibilitySettings[K]
   ) => {
-    setSettings((prev) => ({ ...prev, [key]: value }));
+    setSettings((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("brainstudio:accessibility-updated", { detail: { accessibility: next } })
+        );
+      }
+      return next;
+    });
   };
 
   const resetDefaults = () => {
-    setSettings({ ...DEFAULT_SETTINGS });
+    const next = { ...DEFAULT_SETTINGS };
+    setSettings(next);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {}
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("brainstudio:accessibility-updated", { detail: { accessibility: next } })
+      );
+    }
   };
 
   return (

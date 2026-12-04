@@ -22,6 +22,7 @@ import {
 import { UserCardInventory } from "../../../features/cards/types";
 import { loadUserChests } from "../../../features/chests/services/chestService";
 import { getAllCardsMap } from "../../../features/cards/services/dynamicAlbumsGenerator";
+import { HorizontalScrollMenu } from "../../ui/HorizontalScrollMenu";
 
 export interface ColecaoCanonicalTabProps {
   user: UserProfile;
@@ -140,7 +141,11 @@ export const ColecaoCanonicalTab: React.FC<ColecaoCanonicalTabProps> = ({
       </div>
 
       {/* Sub-Navegação em Abas */}
-      <div className="flex items-center gap-2 border-b border-[var(--app-border)] pb-2 overflow-x-auto scrollbar-none">
+      <HorizontalScrollMenu
+        className="border-b border-[var(--app-border)] pb-2"
+        innerClassName="flex items-center gap-2"
+        ariaLabel="Sub-navegação de coleções"
+      >
         <button
           type="button"
           onClick={() => setActiveSubTab("album")}
@@ -182,7 +187,7 @@ export const ColecaoCanonicalTab: React.FC<ColecaoCanonicalTabProps> = ({
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
           )}
         </button>
-      </div>
+      </HorizontalScrollMenu>
 
       {/* Conteúdo da Sub-Aba Ativa */}
       {activeSubTab === "album" && (

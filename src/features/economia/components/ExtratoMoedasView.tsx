@@ -24,6 +24,7 @@ import { Button } from "../../../components/ui/Button";
 import { Chip } from "../../../components/ui/Chip";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { Skeleton } from "../../../components/ui/Skeleton";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface ExtratoMoedasViewProps {
   uid: string;
@@ -270,7 +271,10 @@ export const ExtratoMoedasView: React.FC<ExtratoMoedasViewProps> = ({
 
       {/* Controles de Filtros: Período e Tipo */}
       <div className="space-y-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <HorizontalScrollMenu
+          innerClassName="flex items-center gap-1.5 pb-1"
+          ariaLabel="Filtro de período"
+        >
           <span className="text-[10px] font-bold text-[var(--app-text-muted)] uppercase tracking-wider shrink-0 mr-1">
             {t("extrato.periodo", "Período:")}
           </span>
@@ -298,9 +302,12 @@ export const ExtratoMoedasView: React.FC<ExtratoMoedasViewProps> = ({
             onClick={() => setFiltroPeriodo("30dias")}
             size="sm"
           />
-        </div>
+        </HorizontalScrollMenu>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <HorizontalScrollMenu
+          innerClassName="flex items-center gap-1.5 pb-1"
+          ariaLabel="Filtro de tipo de lançamento"
+        >
           <span className="text-[10px] font-bold text-[var(--app-text-muted)] uppercase tracking-wider shrink-0 mr-1">
             {t("extrato.tipo", "Tipo:")}
           </span>
@@ -328,7 +335,7 @@ export const ExtratoMoedasView: React.FC<ExtratoMoedasViewProps> = ({
             onClick={() => setFiltroTipo("cashback")}
             size="sm"
           />
-        </div>
+        </HorizontalScrollMenu>
       </div>
 
       {/* Lista de Transações Paginada */}

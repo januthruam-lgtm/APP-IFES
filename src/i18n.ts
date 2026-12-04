@@ -223,7 +223,10 @@ export async function loadLanguageBundle(langCode: string): Promise<void> {
 /**
  * Troca de idioma rápida, segura e reativa em todo o aplicativo.
  */
-export async function changeAppLanguage(langCode: string): Promise<void> {
+export async function changeAppLanguage(
+  langCode: string,
+  options?: { silent?: boolean }
+): Promise<void> {
   const normalized = langCode.trim();
   updateDocumentLanguage(normalized);
   await loadLanguageBundle(normalized);
@@ -231,6 +234,11 @@ export async function changeAppLanguage(langCode: string): Promise<void> {
   try {
     localStorage.setItem("brain_studio_lang", normalized);
   } catch {}
+  if (!options?.silent && typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("brainstudio:language-changed", { detail: { language: normalized } })
+    );
+  }
 }
 
 // Inicializar atributos no elemento raiz do documento

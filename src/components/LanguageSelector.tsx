@@ -103,7 +103,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
 
       {/* Lista com rolagem confortável */}
       <div
-        className="space-y-1.5 max-h-72 overflow-y-auto pr-1"
+        className="space-y-1.5 max-h-72 overflow-y-auto custom-scrollbar overscroll-contain pr-1"
         role="radiogroup"
         aria-label={t("configuracoes.idioma_app", "Idioma do Aplicativo")}
       >

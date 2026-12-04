@@ -43,6 +43,7 @@ import { Card } from "../../ui/Card";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Switch } from "../../ui/Switch";
+import { HorizontalScrollMenu } from "../../ui/HorizontalScrollMenu";
 import { LanguageSelector } from "../../LanguageSelector";
 import { useAccessibility, TextScale, ColorBlindMode } from "../../../lib/accessibility";
 import { MeusSistemasView } from "../../../features/instituicao/components/MeusSistemasView";
@@ -59,6 +60,7 @@ import { FidelidadeView } from "../../../features/economia/components/Fidelidade
 import { StoreTab } from "../StoreTab";
 import { UserAvatar } from "../../ui/UserAvatar";
 import { ProfilePhotoPicker } from "../../ui/ProfilePhotoPicker";
+import { getEffectiveUserId } from "../../../utils/userUtils";
 
 export type SecaoConfigId =
   | "menu"
@@ -141,22 +143,37 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
   const [busca, setBusca] = useState("");
   const [temaAtual, setTemaAtual] = useState<TemaTipo>(getTemaAtual);
   const [isNotificationPrefsOpen, setIsNotificationPrefsOpen] = useState(false);
-  const userUid = user?.id || user?.uid || user?.email || "local_user";
+  const userUid = getEffectiveUserId(user);
   const [unreadNotifs, setUnreadNotifs] = useState(() => contarNaoLidas(userUid));
   const { settings: a11ySettings, updateSetting, resetDefaults } = useAccessibility();
 
   // Estados de edição de conta com proteção de privacidade (Bloco 17)
   const [nome, setNome] = useState(() => getSafeFullName(user, "Estudante"));
   const [apelido, setApelido] = useState(() => (user as any)?.nickname || (user as any)?.apelido || "");
-  const [email, setEmail] = useState(() => user?.email || "");
+  const [email, setEmail] = useState(() => user?.email || user?.ifesAccount?.email || "");
+  const [matricula, setMatricula] = useState(
+    () => user?.ifesAccount?.matricula || user?.ifesAccount?.username || ""
+  );
   const [avatarDraft, setAvatarDraft] = useState<string | undefined>(() => user?.avatar);
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [sucessoSalvar, setSucessoSalvar] = useState(false);
   const [copiedTechInfo, setCopiedTechInfo] = useState(false);
 
   useEffect(() => {
+    setNome(getSafeFullName(user, "Estudante"));
+    setApelido((user as any)?.nickname || (user as any)?.apelido || "");
+    setEmail(user?.email || user?.ifesAccount?.email || "");
+    setMatricula(user?.ifesAccount?.matricula || user?.ifesAccount?.username || "");
     setAvatarDraft(user?.avatar);
-  }, [user?.avatar]);
+  }, [
+    user?.name,
+    user?.nickname,
+    user?.email,
+    user?.avatar,
+    user?.ifesAccount?.matricula,
+    user?.ifesAccount?.username,
+    user?.ifesAccount?.email,
+  ]);
 
   // Monitora contagem de notificações não lidas
   useEffect(() => {
@@ -287,11 +304,33 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
   }, [busca, secoes]);
 
   const handleSalvarConta = () => {
+    const cleanNome = nome.trim() || user?.name || "Estudante";
+    const cleanEmail = email.trim();
+    const cleanMatricula = matricula.trim();
+
     onSaveUser({
-      name: nome,
-      email: email,
+      name: cleanNome,
+      email: cleanEmail,
       avatar: avatarDraft || "",
       nickname: apelido.trim() || undefined,
+      ifesAccount:
+        cleanMatricula || user?.ifesAccount
+          ? {
+              ...(user?.ifesAccount || {
+                connected: Boolean(cleanMatricula),
+                username: cleanMatricula,
+                fullname: cleanNome,
+                campusUrl: "https://ava3.cefor.ifes.edu.br",
+                campusName: "IFES",
+                lastSync: "",
+              }),
+              connected: Boolean(cleanMatricula || user?.ifesAccount?.connected),
+              username: cleanMatricula || user?.ifesAccount?.username || "",
+              matricula: cleanMatricula,
+              fullname: cleanNome,
+              email: cleanEmail || user?.ifesAccount?.email,
+            }
+          : undefined,
     } as any);
     setSucessoSalvar(true);
     setTimeout(() => setSucessoSalvar(false), 3000);
@@ -357,7 +396,11 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
       </div>
 
       {/* Navegação Canônica de Sub-Abas do Perfil */}
-      <div className="flex items-center gap-2 border-b border-[var(--app-border)] pb-2 overflow-x-auto scrollbar-none">
+      <HorizontalScrollMenu
+        className="border-b border-[var(--app-border)] pb-2"
+        innerClassName="flex items-center gap-2"
+        ariaLabel="Seções do Perfil"
+      >
         <button
           type="button"
           onClick={() => {
@@ -434,7 +477,7 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
           <Sliders className="w-4 h-4" />
           <span>Ajustes & Configurações</span>
         </button>
-      </div>
+      </HorizontalScrollMenu>
 
       {/* 1. ABA GERAL: ESTATÍSTICAS, NÍVEL, XP, CONQUISTAS E AMIGOS */}
       {abaPrincipal === "geral" && (
@@ -823,6 +866,14 @@ export const PerfilTab: React.FC<PerfilTabProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="seuemail@exemplo.com"
+              helperText="Salvo na nuvem e vinculado à sua matrícula para restaurar sua conta em qualquer dispositivo."
+            />
+            <Input
+              label="Matrícula IFES"
+              value={matricula}
+              onChange={(e) => setMatricula(e.target.value)}
+              placeholder="Ex: 20241IFES0482"
+              helperText="Ao associar sua matrícula ao e-mail, qualquer login em outro aparelho carrega seus dados automaticamente."
             />
           </div>
 

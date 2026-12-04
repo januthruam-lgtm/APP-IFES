@@ -177,9 +177,9 @@ export const OnboardingInstituicaoFlow: React.FC<OnboardingFlowProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-100 max-h-[92vh] flex flex-col justify-between">
+      <div className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
         {/* Barra de Progresso Superior */}
-        <div>
+        <div className="shrink-0">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-400">
               Etapa {etapa} de 7
@@ -197,7 +197,7 @@ export const OnboardingInstituicaoFlow: React.FC<OnboardingFlowProps> = ({
         </div>
 
         {/* Conteúdo Dinâmico por Etapa */}
-        <div className="flex-1 overflow-y-auto pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain pr-1">
           {/* ETAPA 1: PAÍS */}
           {etapa === 1 && (
             <div className="space-y-4">
@@ -572,7 +572,7 @@ export const OnboardingInstituicaoFlow: React.FC<OnboardingFlowProps> = ({
         </div>
 
         {/* Aviso Fixo Legal Obrigatório */}
-        <div className="pt-4 border-t border-slate-800/80 mt-4">
+        <div className="pt-4 border-t border-slate-800/80 mt-4 shrink-0">
           <p className="text-[10px] text-slate-500 text-center mb-3">
             Lista informativa. O Brain Studio não tem vínculo com as instituições listadas.
           </p>

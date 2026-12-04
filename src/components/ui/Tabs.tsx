@@ -1,4 +1,5 @@
 import React from "react";
+import { HorizontalScrollMenu } from "./HorizontalScrollMenu";
 
 export interface TabItem {
   id: string;
@@ -24,9 +25,10 @@ export const Tabs: React.FC<TabsProps> = ({
 }) => {
   if (variant === "underline") {
     return (
-      <div
+      <HorizontalScrollMenu
         role="tablist"
-        className={`flex items-center gap-4 border-b border-[var(--app-border)] overflow-x-auto select-none ${className}`}
+        className={`border-b border-[var(--app-border)] select-none ${className}`}
+        innerClassName="flex items-center gap-4"
       >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTab;
@@ -36,7 +38,7 @@ export const Tabs: React.FC<TabsProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => onChange(tab.id)}
-              className={`min-h-[44px] pb-3 text-sm font-bold transition-all relative whitespace-nowrap flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)] ${
+              className={`min-h-[44px] pb-3 text-sm font-bold transition-all relative whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)] ${
                 isActive
                   ? "text-[var(--app-primary)]"
                   : "text-[var(--app-text-muted)] hover:text-[var(--app-text)]"
@@ -51,35 +53,36 @@ export const Tabs: React.FC<TabsProps> = ({
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollMenu>
     );
   }
 
   return (
     <div
-      role="tablist"
-      className={`p-1.5 rounded-2xl bg-[var(--app-card-secondary)] border border-[var(--app-border)] inline-flex items-center gap-1 overflow-x-auto select-none ${className}`}
+      className={`p-1.5 rounded-2xl bg-[var(--app-card-secondary)] border border-[var(--app-border)] select-none max-w-full w-fit ${className}`}
     >
-      {tabs.map((tab) => {
-        const isActive = tab.id === activeTab;
-        return (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={isActive}
-            onClick={() => onChange(tab.id)}
-            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)] ${
-              isActive
-                ? "bg-[var(--app-card)] text-[var(--app-text)] shadow-xs"
-                : "text-[var(--app-text-muted)] hover:text-[var(--app-text)]"
-            }`}
-          >
-            {tab.icon && <span className="shrink-0">{tab.icon}</span>}
-            <span>{tab.label}</span>
-            {tab.badge && <span className="shrink-0">{tab.badge}</span>}
-          </button>
-        );
-      })}
+      <HorizontalScrollMenu role="tablist" innerClassName="flex items-center gap-1">
+        {tabs.map((tab) => {
+          const isActive = tab.id === activeTab;
+          return (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onChange(tab.id)}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-primary)] ${
+                isActive
+                  ? "bg-[var(--app-card)] text-[var(--app-text)] shadow-xs"
+                  : "text-[var(--app-text-muted)] hover:text-[var(--app-text)]"
+              }`}
+            >
+              {tab.icon && <span className="shrink-0">{tab.icon}</span>}
+              <span>{tab.label}</span>
+              {tab.badge && <span className="shrink-0">{tab.badge}</span>}
+            </button>
+          );
+        })}
+      </HorizontalScrollMenu>
     </div>
   );
 };

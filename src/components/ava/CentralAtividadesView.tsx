@@ -24,6 +24,7 @@ import {
   ActivitySubmission,
 } from "../../utils/assignmentSubmissions";
 import { SubmitAssignmentModal } from "./SubmitAssignmentModal";
+import { HorizontalScrollMenu } from "../ui/HorizontalScrollMenu";
 
 export type StatusAtividadeFiltro =
   | "todas"
@@ -202,7 +203,11 @@ export const CentralAtividadesView: React.FC<CentralAtividadesViewProps> = ({
       </div>
 
       {/* Navegação por Status de Atividade (PARTE 4.2) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-[var(--app-border)]">
+      <HorizontalScrollMenu
+        className="pb-2 border-b border-[var(--app-border)]"
+        innerClassName="flex items-center gap-2"
+        ariaLabel="Filtro de status das atividades"
+      >
         {[
           { id: "pendentes" as StatusAtividadeFiltro, label: "Pendentes", count: counts.pendentes, color: "text-blue-500", bg: "bg-blue-500/10" },
           { id: "em_andamento" as StatusAtividadeFiltro, label: "Em Andamento", count: counts.em_andamento, color: "text-amber-500", bg: "bg-amber-500/10" },
@@ -233,7 +238,7 @@ export const CentralAtividadesView: React.FC<CentralAtividadesViewProps> = ({
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollMenu>
 
       {/* Barra de Filtros e Busca (PARTE 4.2) */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">

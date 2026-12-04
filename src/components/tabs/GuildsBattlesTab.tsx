@@ -451,7 +451,7 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
                   </div>
                 </div>
 
-                <div className="overflow-y-auto space-y-2 p-3 flex-1">
+                <div className="overflow-y-auto space-y-2 p-3 flex-1 min-h-0 custom-scrollbar overscroll-contain">
                   {(() => {
                     const activeMsgs =
                       teamFirestoreMessages.length > 0
@@ -557,7 +557,7 @@ export const GuildsBattlesTab: React.FC<GuildsBattlesTabProps> = ({
                   <span className="text-[10px] text-emerald-500 font-bold">Ao Vivo</span>
                 </div>
 
-                <div className="space-y-2 overflow-y-auto flex-1 pr-1">
+                <div className="space-y-2 overflow-y-auto flex-1 min-h-0 custom-scrollbar overscroll-contain pr-1">
                   {(currentTeam.members || []).map((m) => {
                     const isSelf = m.name.includes("Você") || m.name === user.name;
                     return (

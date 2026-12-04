@@ -218,7 +218,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const renderSidebarContent = (isMobileView = false) => (
-    <div className="flex flex-col justify-between h-full space-y-4">
+    <div className="flex flex-col justify-between min-h-full space-y-4">
       <div className="space-y-3.5">
         {/* Brand Header with Logo Banner & Utility Controls */}
         <div className="space-y-2.5">
@@ -385,7 +385,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {user.name}
                 </h4>
                 <p className="text-[10px] font-mono text-[var(--app-text-muted)] truncate flex items-center gap-1">
-                  <span>{user.ifesAccount?.matricula || "20241IFES0482"}</span>
+                  <span>{user.ifesAccount?.matricula || user.email || "Sem matrícula"}</span>
                   {user.pet?.name && (
                     <span className="text-[var(--app-primary)] font-bold truncate">• 🐾 {user.pet.name}</span>
                   )}
@@ -599,7 +599,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Desktop Main Sidebar */}
       <aside
         id="main-sidebar"
-        className="w-72 bg-[var(--app-card)] text-[var(--app-text)] p-5 hidden md:flex flex-col justify-between border-r border-[var(--app-border)] select-none z-30 shrink-0 relative shadow-sm overflow-y-auto"
+        className="w-72 bg-[var(--app-card)] text-[var(--app-text)] p-5 hidden md:flex flex-col justify-between border-r border-[var(--app-border)] select-none z-30 shrink-0 relative shadow-sm overflow-y-auto custom-scrollbar overscroll-contain"
       >
         {renderSidebarContent(false)}
       </aside>
@@ -612,7 +612,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onCloseMobile}
         >
           <div
-            className="w-full rounded-t-3xl sm:rounded-b-3xl border-t sm:border shadow-2xl p-4 sm:p-6 max-h-[92vh] overflow-y-auto bg-[var(--app-card)] text-[var(--app-text)] border-[var(--app-border)]"
+            className="w-full rounded-t-3xl sm:rounded-b-3xl border-t sm:border shadow-2xl p-4 sm:p-6 max-h-[92vh] overflow-y-auto custom-scrollbar overscroll-contain bg-[var(--app-card)] text-[var(--app-text)] border-[var(--app-border)]"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarContent(true)}

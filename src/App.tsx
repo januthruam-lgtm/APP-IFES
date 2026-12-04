@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Sidebar, TabId } from "./components/Sidebar";
 import { AppShell } from "./components/ui/AppShell";
 import { ScreenErrorBoundary } from "./components/ui/ScreenErrorBoundary";
@@ -79,9 +79,21 @@ import {
   deleteTrackFromIndexedDB,
 } from "./utils/indexedDB";
 import { excludeCourse } from "./utils/courseTombstones";
-import { loadSavedTheme, applyThemeToDOM, saveTheme, alternarTema, getTemaAtual, TemaTipo } from "./utils/themeManager";
-import { saveUserProfileToFirestore, getUserProfileFromFirestore, auth } from "./lib/firebase";
+import { loadSavedTheme, applyThemeToDOM, aplicarTema, alternarTema, getTemaAtual, TemaTipo } from "./utils/themeManager";
+import { changeAppLanguage } from "./i18n";
+import { saveUserProfileToFirestore, auth } from "./lib/firebase";
 import { desconectarUsuario, monitorarEstadoAutenticacao } from "./services/authService";
+import { getEffectiveUserId, isRealUserIdentity } from "./utils/userUtils";
+import {
+  resolveCloudAccount,
+  resolveOrCreateCanonicalUid,
+  saveFullCloudAccount,
+  subscribeCloudAccount,
+  mergeProfilesPreservingProgress,
+  readCurrentAppSyncExtras,
+  ResolvedCloudAccount,
+  AppCloudSyncExtras,
+} from "./services/accountCloudService";
 import { sanitizeUserStreak, getSaoPauloDateString } from "./utils/streakCalculator";
 import { CardConfirmacaoIfes } from "./features/instituicao/components/CardConfirmacaoIfes";
 import { precisaConfirmarInstituicao } from "./features/instituicao/services/migracaoIfes";
@@ -92,6 +104,7 @@ import { addEventPoints } from "./features/events/services/eventService";
 import { movimentarMoedas, OrigemLancamento } from "./features/economia/services/extratoService";
 import { registrarGastoElegivel } from "./features/economia/services/fidelidadeService";
 import { contarNaoLidas } from "./features/notificacoes/services/notificacoesService";
+import { installDesktopScrollEnhancer } from "./utils/desktopScrollEnhancer";
 
 export default function App() {
   // Theme state with Paper & Focus default
@@ -107,6 +120,11 @@ export default function App() {
   useEffect(() => {
     applyThemeToDOM(currentTheme);
   }, [currentTheme]);
+
+  // Habilita rolagem horizontal automática com roda do mouse em menus no desktop
+  useEffect(() => {
+    return installDesktopScrollEnhancer();
+  }, []);
 
   // Purge any fictitious/mock courses immediately on mount so only real IFES data exists
   useEffect(() => {
@@ -253,6 +271,16 @@ export default function App() {
     try {
       localStorage.setItem("brain_studio_modo_foco", String(ativo));
     } catch {}
+    if (!isCloudHydratingRef.current && isRealUserIdentity(userRef.current)) {
+      saveFullCloudAccount(userRef.current, {
+        ...readCurrentAppSyncExtras(),
+        modoFoco: ativo,
+      })
+        .then((res) => {
+          if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+        })
+        .catch(() => {});
+    }
   };
 
   const handleNavigate = useCallback((target: string, subView?: string) => {
@@ -487,8 +515,31 @@ export default function App() {
   } | null>(null);
   const [onlineCount, setOnlineCount] = useState(1);
   const [isAvaConnectOpen, setIsAvaConnectOpen] = useState(false);
-  const userUid = user.id || user.uid || user.email || "local_user";
+  const userUid = getEffectiveUserId(user);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(() => contarNaoLidas(userUid));
+
+  const isCloudHydratingRef = useRef(false);
+  const lastCloudSyncTsRef = useRef(0);
+  const userRef = useRef<UserProfile>(user);
+  const ifesCoursesRef = useRef<IfesCourse[]>(ifesCourses);
+  const themeModeRef = useRef<TemaTipo>(themeMode);
+  const modoFocoRef = useRef<boolean>(modoFoco);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    ifesCoursesRef.current = ifesCourses;
+  }, [ifesCourses]);
+
+  useEffect(() => {
+    themeModeRef.current = themeMode;
+  }, [themeMode]);
+
+  useEffect(() => {
+    modoFocoRef.current = modoFoco;
+  }, [modoFoco]);
 
   useEffect(() => {
     const handleNotifs = () => {
@@ -594,16 +645,28 @@ export default function App() {
     try {
       localStorage.setItem("brain_studio_tutorial_completed", "true");
     } catch {}
+    let nextUserSnapshot: UserProfile | null = null;
     setUser((prev) => {
       const updated = {
         ...prev,
         pet: chosenPet,
       };
+      nextUserSnapshot = updated;
       try {
         localStorage.setItem("brain_studio_user_v3", JSON.stringify(updated));
       } catch {}
       return updated;
     });
+    if (nextUserSnapshot && isRealUserIdentity(nextUserSnapshot)) {
+      saveFullCloudAccount(nextUserSnapshot, {
+        ...readCurrentAppSyncExtras(),
+        tutorialCompleted: true,
+      })
+        .then((res) => {
+          if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+        })
+        .catch(() => {});
+    }
     setShowTutorial(false);
     setCurrentTab("dashboard");
   };
@@ -700,7 +763,7 @@ export default function App() {
     // 1. Tombstone persistent no Firestore e LocalStorage
     const targetCourse = ifesCourses.find((c) => c.id === courseId || c.shortname === courseId);
     if (targetCourse) {
-      const uid = user?.id || user?.uid || user?.email || "local_user";
+      const uid = getEffectiveUserId(user);
       excludeCourse(uid, targetCourse).catch(() => {});
     }
 
@@ -795,11 +858,11 @@ export default function App() {
     return () => clearInterval(energyTimer);
   }, []);
 
-  // Save user profile state changes ONLY when authenticated
+  // Save user profile state changes ONLY when authenticated with real identity
   useEffect(() => {
     try {
       const isLoggedIn = localStorage.getItem("brain_studio_is_logged_in") === "true";
-      if (isLoggedIn && user.email) {
+      if ((isLoggedIn || isRealUserIdentity(user)) && user.email) {
         localStorage.setItem("brain_studio_user_v3", JSON.stringify(user));
       }
     } catch (e) {
@@ -831,9 +894,9 @@ export default function App() {
       const bonusCoins = leveledUp ? currentMilestone.coinsReward : 0;
 
       if (bonusCoins > 0) {
-        const userUid = prev.id || prev.uid || prev.email || "local_user";
+        const currentUserUid = getEffectiveUserId(prev);
         movimentarMoedas(
-          userUid,
+          currentUserUid,
           bonusCoins,
           "recompensa",
           `level_${newLevel}`,
@@ -880,12 +943,12 @@ export default function App() {
       return updated;
     });
 
-    const userUid = user.id || user.uid || user.email || "local_user";
+    const effectiveUid = getEffectiveUserId(user);
 
     if (!skipLedger) {
       try {
         await movimentarMoedas(
-          userUid,
+          effectiveUid,
           -cost,
           origem,
           refId,
@@ -900,7 +963,7 @@ export default function App() {
     // Registra gasto elegível no Clube de Fidelidade e credita Cashback no Cofre
     if (cost > 0) {
       try {
-        const resFidelidade = await registrarGastoElegivel(userUid, cost, origem, refId);
+        const resFidelidade = await registrarGastoElegivel(effectiveUid, cost, origem, refId);
         if (resFidelidade && resFidelidade.cashbackNoCofre > 0) {
           window.dispatchEvent(
             new CustomEvent("app:show-snackbar", {
@@ -936,7 +999,7 @@ export default function App() {
       addEventPoints(Math.max(3, Math.round(amount * 0.3)), "Economia de Moedas");
     } catch {}
 
-    const userUid = user.id || user.uid || user.email || "local_user";
+    const effectiveUid = getEffectiveUserId(user);
     setUser((prev) => {
       const novoSaldo = Math.max(0, (prev.coins ?? 250) + amount);
       const updated = {
@@ -952,7 +1015,7 @@ export default function App() {
 
     if (!skipLedger) {
       movimentarMoedas(
-        userUid,
+        effectiveUid,
         amount,
         origem,
         undefined,
@@ -1029,11 +1092,13 @@ export default function App() {
   };
 
   const handleUpdatePet = (newPet: UserPet) => {
+    let nextSnapshot: UserProfile | null = null;
     setUser((prev) => {
       const updated = {
         ...prev,
         pet: newPet,
       };
+      nextSnapshot = updated;
       try {
         localStorage.setItem("brain_studio_user_v3", JSON.stringify(updated));
         window.dispatchEvent(new CustomEvent("brain_studio_user_updated", { detail: updated }));
@@ -1042,14 +1107,18 @@ export default function App() {
       return updated;
     });
 
-    const userUid = user.id || user.uid || user.email || user.ifesAccount?.matricula || "local_user";
-    if (userUid && userUid !== "local_user" && newPet.name) {
-      renameUserPet(userUid, newPet.name).catch((err) => {
+    const effectiveUid = getEffectiveUserId(nextSnapshot || user);
+    if (effectiveUid && effectiveUid !== "local_user" && newPet.name) {
+      renameUserPet(effectiveUid, newPet.name).catch((err) => {
         console.warn("[App] Aviso ao salvar nome do pet no Firestore:", err);
       });
-      saveUserProfileToFirestore(userUid, { ...user, pet: newPet }).catch((err) => {
-        console.warn("[App] Aviso ao salvar perfil com pet no Firestore:", err);
-      });
+      saveFullCloudAccount(nextSnapshot || { ...user, pet: newPet }, readCurrentAppSyncExtras())
+        .then((res) => {
+          if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+        })
+        .catch((err) => {
+          console.warn("[App] Aviso ao salvar perfil com pet no Firestore:", err);
+        });
     }
   };
 
@@ -1091,110 +1160,356 @@ export default function App() {
     setUser((prev) => ({ ...prev, teamId }));
   };
 
-  const handleLogin = (email: string, name?: string, ifesAccount?: IfesAccountInfo, avatar?: string) => {
-    let existingUser: Partial<UserProfile> = {};
-    try {
-      const saved = localStorage.getItem("brain_studio_user_v3");
-      if (saved) {
-        existingUser = JSON.parse(saved);
+  const applyCloudHydration = useCallback(
+    (
+      resolved: {
+        canonicalUid: string;
+        profile: Partial<UserProfile>;
+        appSync?: AppCloudSyncExtras;
+        updatedAt?: number;
+      },
+      localFallback?: Partial<UserProfile>
+    ): UserProfile => {
+      isCloudHydratingRef.current = true;
+
+      const merged = mergeProfilesPreservingProgress(
+        resolved.profile,
+        localFallback || {},
+        resolved.canonicalUid
+      );
+
+      // Se a nuvem apagou explicitamente o avatar (string vazia), respeita ou mantém o fallback se indefinido
+      if (resolved.profile.avatar === "") {
+        merged.avatar = undefined;
       }
-    } catch {}
 
-    const baseUser = createBlankUser(
-      name || ifesAccount?.fullname || email.split("@")[0],
-      email
-    );
+      if (resolved.updatedAt && resolved.updatedAt > lastCloudSyncTsRef.current) {
+        lastCloudSyncTsRef.current = resolved.updatedAt;
+      }
 
-    const isFirstTime = localStorage.getItem("brain_studio_tutorial_completed") !== "true";
-    const userUid = auth.currentUser?.uid || existingUser.id || existingUser.uid || email.trim();
+      setUser(merged);
+      try {
+        localStorage.setItem("brain_studio_user_v3", JSON.stringify(merged));
+        if (isRealUserIdentity(merged)) {
+          localStorage.setItem("brain_studio_is_logged_in", "true");
+        }
+        if (merged.ifesAccount?.connected) {
+          localStorage.setItem(
+            "brain_studio_ava_status_v2",
+            JSON.stringify({
+              isConnected: true,
+              username: merged.ifesAccount.username,
+              fullname: merged.ifesAccount.fullname || merged.name,
+              matricula: merged.ifesAccount.matricula || merged.ifesAccount.username,
+              campusUrl: merged.ifesAccount.campusUrl,
+              campusName: merged.ifesAccount.campusName,
+              lastSync: merged.ifesAccount.lastSync || "Sincronizado",
+            })
+          );
+        }
+      } catch {}
 
-    const loggedInUser: UserProfile = {
-      ...baseUser,
-      ...existingUser,
-      id: userUid,
-      uid: userUid,
-      email: email.trim(),
-      name: name?.trim() || existingUser.name || ifesAccount?.fullname || email.split("@")[0],
-      avatar: avatar || existingUser.avatar || baseUser.avatar,
-      ifesAccount: ifesAccount || existingUser.ifesAccount,
-      level: existingUser.level ?? baseUser.level,
-      xp: existingUser.xp ?? baseUser.xp,
-      coins: existingUser.coins ?? baseUser.coins,
-      energy: existingUser.energy ?? baseUser.energy,
-      streakDays: existingUser.streakDays ?? baseUser.streakDays,
-      activeTheme: existingUser.activeTheme || baseUser.activeTheme,
-      pet: existingUser.pet || baseUser.pet,
-      unlockedThemes: existingUser.unlockedThemes || baseUser.unlockedThemes,
-      unlockedBadges: existingUser.unlockedBadges || baseUser.unlockedBadges,
-      unlockedCards: existingUser.unlockedCards || baseUser.unlockedCards,
-    };
+      const appSync = resolved.appSync;
+      if (appSync) {
+        if (appSync.themeMode === "claro" || appSync.themeMode === "escuro") {
+          aplicarTema(appSync.themeMode, { silent: true });
+          setThemeMode(appSync.themeMode);
+          setCurrentTheme(loadSavedTheme());
+        }
+        if (appSync.language) {
+          changeAppLanguage(appSync.language, { silent: true }).catch(() => {});
+        }
+        if (typeof appSync.modoFoco === "boolean") {
+          setModoFoco(appSync.modoFoco);
+          try {
+            localStorage.setItem("brain_studio_modo_foco", String(appSync.modoFoco));
+          } catch {}
+        }
+        if (appSync.tutorialCompleted === true || Boolean(merged.pet?.name)) {
+          try {
+            localStorage.setItem("brain_studio_tutorial_completed", "true");
+          } catch {}
+          setShowTutorial(false);
+        }
+        if (appSync.accessibility && typeof appSync.accessibility === "object") {
+          try {
+            localStorage.setItem(
+              "brain_studio_accessibility_v1",
+              JSON.stringify(appSync.accessibility)
+            );
+            window.dispatchEvent(
+              new CustomEvent("brainstudio:accessibility-hydrate", {
+                detail: { accessibility: appSync.accessibility },
+              })
+            );
+          } catch {}
+        }
+        if (Array.isArray(appSync.ifesCourses) && appSync.ifesCourses.length > 0) {
+          saveSyncedCourses(appSync.ifesCourses);
+          setIfesCourses(appSync.ifesCourses);
+          const tracks = convertIfesCoursesToTracks(appSync.ifesCourses);
+          setCourses(tracks);
+          if (tracks.length > 0) {
+            setCurrentCourse((prev) => {
+              const match = tracks.find((t) => t.id === (merged.selectedCourseId || prev?.id));
+              const chosen = match || tracks[0];
+              setModules(chosen.modules || []);
+              return chosen;
+            });
+          }
+        }
+        if (Array.isArray(appSync.ifesAssignments) && appSync.ifesAssignments.length > 0) {
+          saveSyncedAssignments(appSync.ifesAssignments);
+        }
+        if (Array.isArray(appSync.ifesSchedules) && appSync.ifesSchedules.length > 0) {
+          saveSyncedSchedules(appSync.ifesSchedules);
+        }
+        if (Array.isArray(appSync.tasks)) {
+          try {
+            localStorage.setItem("brain_studio_tasks_v3", JSON.stringify(appSync.tasks));
+            window.dispatchEvent(
+              new CustomEvent("brainstudio:tasks-hydrate", { detail: { tasks: appSync.tasks } })
+            );
+          } catch {}
+        }
+      } else if (merged.pet?.name) {
+        try {
+          localStorage.setItem("brain_studio_tutorial_completed", "true");
+        } catch {}
+        setShowTutorial(false);
+      }
 
-    setUser(loggedInUser);
-    saveUserProfileToFirestore(userUid, loggedInUser).catch(() => {});
+      setTimeout(() => {
+        isCloudHydratingRef.current = false;
+      }, 200);
+
+      return merged;
+    },
+    []
+  );
+
+  const handleLogin = async (
+    email: string,
+    name?: string,
+    ifesAccount?: IfesAccountInfo,
+    avatar?: string,
+    preResolvedCloud?: ResolvedCloudAccount | null
+  ) => {
+    isCloudHydratingRef.current = true;
     try {
-      localStorage.setItem("brain_studio_is_logged_in", "true");
-      localStorage.setItem("brain_studio_user_v3", JSON.stringify(loggedInUser));
-    } catch (e) {
-      console.warn("Erro ao salvar dados de login:", e);
-    }
-    setIsAuthOpen(false);
+      const cleanEmail = (email || "").trim();
+      const matriculaHint = (ifesAccount?.matricula || ifesAccount?.username || "").trim();
+      const authUid = auth.currentUser?.uid;
 
-    if (isFirstTime) {
-      setShowTutorial(true);
-    }
+      const resolved =
+        preResolvedCloud ||
+        (await resolveCloudAccount({
+          authUid,
+          email: cleanEmail,
+          matricula: matriculaHint,
+        }));
 
-    // Refresh courses if available
-    const synced = loadSyncedCourses();
-    setIfesCourses(synced);
-    const tracks = convertIfesCoursesToTracks(synced);
-    setCourses(tracks);
-    if (tracks.length > 0) {
-      setCurrentCourse(tracks[0]);
-      setModules(tracks[0].modules || []);
+      const canonicalUid =
+        resolved?.canonicalUid ||
+        (await resolveOrCreateCanonicalUid({
+          authUid,
+          email: cleanEmail,
+          matricula: matriculaHint,
+        }));
+
+      const incomingCandidate: Partial<UserProfile> = {
+        id: canonicalUid,
+        uid: canonicalUid,
+        canonicalUid,
+        linkedAuthUids: Array.from(
+          new Set([
+            ...(resolved?.profile.linkedAuthUids || []),
+            ...(authUid ? [authUid] : []),
+          ])
+        ),
+        email: cleanEmail || resolved?.profile.email || ifesAccount?.email || "",
+        name:
+          name?.trim() ||
+          resolved?.profile.name ||
+          ifesAccount?.fullname ||
+          (cleanEmail ? cleanEmail.split("@")[0] : "Estudante"),
+        avatar: avatar || resolved?.profile.avatar || undefined,
+        ifesAccount: ifesAccount
+          ? {
+              ...(resolved?.profile.ifesAccount || {}),
+              ...ifesAccount,
+              email: cleanEmail || ifesAccount.email || resolved?.profile.email || "",
+            }
+          : resolved?.profile.ifesAccount,
+      };
+
+      let finalUser: UserProfile;
+      if (resolved?.foundInCloud) {
+        finalUser = applyCloudHydration(resolved, incomingCandidate);
+        const needsSync =
+          Boolean(authUid && !resolved.profile.linkedAuthUids?.includes(authUid)) ||
+          Boolean(cleanEmail && !resolved.profile.email) ||
+          Boolean(ifesAccount?.matricula && !resolved.profile.ifesAccount?.matricula);
+        if (needsSync) {
+          saveFullCloudAccount(finalUser, resolved.appSync)
+            .then((res) => {
+              if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+            })
+            .catch(() => {});
+        }
+      } else {
+        const baseUser = createBlankUser(
+          incomingCandidate.name || "Estudante",
+          incomingCandidate.email || ""
+        );
+        finalUser = {
+          ...baseUser,
+          ...incomingCandidate,
+          id: canonicalUid,
+          uid: canonicalUid,
+          canonicalUid,
+        };
+        setUser(finalUser);
+        try {
+          localStorage.setItem("brain_studio_is_logged_in", "true");
+          localStorage.setItem("brain_studio_user_v3", JSON.stringify(finalUser));
+        } catch {}
+        saveFullCloudAccount(finalUser, readCurrentAppSyncExtras())
+          .then((res) => {
+            if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+          })
+          .catch(() => {});
+      }
+
+      setIsAuthOpen(false);
+
+      const hasCompletedTutorial =
+        resolved?.appSync?.tutorialCompleted === true ||
+        Boolean(finalUser.pet?.name) ||
+        localStorage.getItem("brain_studio_tutorial_completed") === "true";
+
+      setShowTutorial(!hasCompletedTutorial);
+
+      if (!resolved?.appSync?.ifesCourses || resolved.appSync.ifesCourses.length === 0) {
+        const synced = loadSyncedCourses();
+        setIfesCourses(synced);
+        const tracks = convertIfesCoursesToTracks(synced);
+        setCourses(tracks);
+        if (tracks.length > 0) {
+          setCurrentCourse(tracks[0]);
+          setModules(tracks[0].modules || []);
+        }
+      }
+    } finally {
+      setTimeout(() => {
+        isCloudHydratingRef.current = false;
+      }, 250);
     }
   };
 
   const handleUpdateProfile = (updatedUser: Partial<UserProfile>) => {
-    setUser((prev) => {
-      const updated = {
-        ...prev,
-        ...updatedUser,
-      };
-      try {
-        localStorage.setItem("brain_studio_user_v3", JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent("brain_studio_user_updated", { detail: updated }));
-      } catch {}
-      return updated;
-    });
+    const prevSnapshot = userRef.current;
+    const nextMerged: UserProfile = {
+      ...prevSnapshot,
+      ...updatedUser,
+      ifesAccount:
+        updatedUser.ifesAccount !== undefined
+          ? updatedUser.ifesAccount
+          : prevSnapshot.ifesAccount,
+    };
 
-    const uid = user.id || user.uid || user.email || user.ifesAccount?.matricula || "local-student";
-    if (uid) {
-      saveUserProfileToFirestore(uid, { ...user, ...updatedUser }).catch(() => {});
-    }
+    setUser(nextMerged);
+    try {
+      localStorage.setItem("brain_studio_user_v3", JSON.stringify(nextMerged));
+      if (isRealUserIdentity(nextMerged)) {
+        localStorage.setItem("brain_studio_is_logged_in", "true");
+      }
+      window.dispatchEvent(new CustomEvent("brain_studio_user_updated", { detail: nextMerged }));
+    } catch {}
+
+    const syncUpdatedAccount = async () => {
+      const targetEmail = nextMerged.email || nextMerged.ifesAccount?.email || "";
+      const targetMatricula =
+        nextMerged.ifesAccount?.matricula || nextMerged.ifesAccount?.username || "";
+
+      if (!targetEmail.trim() && !targetMatricula.trim() && !auth.currentUser?.uid) {
+        return;
+      }
+
+      const canonicalUid = await resolveOrCreateCanonicalUid({
+        authUid: auth.currentUser?.uid,
+        email: targetEmail,
+        matricula: targetMatricula,
+        currentCanonicalUid: nextMerged.canonicalUid || getEffectiveUserId(nextMerged),
+      });
+
+      const resolvedOther = await resolveCloudAccount({
+        authUid: auth.currentUser?.uid,
+        email: targetEmail,
+        matricula: targetMatricula,
+      });
+
+      let accountToSave: UserProfile = {
+        ...nextMerged,
+        id: canonicalUid,
+        uid: canonicalUid,
+        canonicalUid,
+      };
+
+      // Se o usuário acabou de vincular e-mail ou matrícula que já tinha progresso salvo em outro doc
+      if (
+        resolvedOther?.foundInCloud &&
+        resolvedOther.canonicalUid !== getEffectiveUserId(prevSnapshot)
+      ) {
+        accountToSave = mergeProfilesPreservingProgress(
+          accountToSave,
+          resolvedOther.profile,
+          canonicalUid
+        );
+        applyCloudHydration(
+          {
+            canonicalUid,
+            profile: accountToSave,
+            appSync: resolvedOther.appSync,
+            updatedAt: Date.now(),
+          },
+          accountToSave
+        );
+      } else if (canonicalUid !== getEffectiveUserId(nextMerged)) {
+        setUser(accountToSave);
+      }
+
+      const res = await saveFullCloudAccount(accountToSave, readCurrentAppSyncExtras());
+      if (res?.updatedAt) {
+        lastCloudSyncTsRef.current = res.updatedAt;
+      }
+    };
+
+    syncUpdatedAccount().catch((err) => {
+      console.warn("[App] Aviso ao sincronizar edição de perfil:", err);
+    });
   };
 
   const handleUpdateIfesAccount = (ifesAccount: IfesAccountInfo | undefined) => {
-    setUser((prev) => ({
-      ...prev,
-      ifesAccount,
-      name: ifesAccount?.fullname ? ifesAccount.fullname : prev.name,
-    }));
+    setUser((prev) => {
+      const updated: UserProfile = {
+        ...prev,
+        ifesAccount,
+        email: prev.email || ifesAccount?.email || "",
+        name: ifesAccount?.fullname ? ifesAccount.fullname : prev.name,
+      };
+      if (isRealUserIdentity(updated)) {
+        saveFullCloudAccount(updated, readCurrentAppSyncExtras())
+          .then((res) => {
+            if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+          })
+          .catch(() => {});
+      }
+      return updated;
+    });
   };
 
   const handleAvaConnectionSuccess = (account: IfesAccountInfo, connectedCourses: IfesCourse[]) => {
-    setUser((prev) => {
-      const updated = {
-        ...prev,
-        ifesAccount: account,
-        name: account.fullname && prev.name === "Estudante IFES" ? account.fullname : (account.fullname || prev.name),
-      };
-      try {
-        localStorage.setItem("brain_studio_user_v3", JSON.stringify(updated));
-        localStorage.setItem("brain_studio_is_logged_in", "true");
-      } catch {}
-      return updated;
-    });
-
     const validCourses = connectedCourses || [];
     setIfesCourses(validCourses);
     saveSyncedCourses(validCourses);
@@ -1204,15 +1519,58 @@ export default function App() {
       setCurrentCourse(tracks[0]);
       setModules(tracks[0].modules || []);
     }
+
+    const prevSnapshot = userRef.current;
+    const isPlaceholderName =
+      !prevSnapshot.name ||
+      prevSnapshot.name === "Estudante" ||
+      prevSnapshot.name === "Estudante IFES";
+    const nextCandidate: UserProfile = {
+      ...prevSnapshot,
+      ifesAccount: {
+        ...account,
+        email: prevSnapshot.email || account.email || "",
+      },
+      email: prevSnapshot.email || account.email || "",
+      name: isPlaceholderName && account.fullname ? account.fullname : prevSnapshot.name,
+    };
+
+    setUser(nextCandidate);
+    try {
+      localStorage.setItem("brain_studio_user_v3", JSON.stringify(nextCandidate));
+      localStorage.setItem("brain_studio_is_logged_in", "true");
+    } catch {}
+
+    resolveOrCreateCanonicalUid({
+      authUid: auth.currentUser?.uid,
+      email: nextCandidate.email,
+      matricula: account.matricula || account.username,
+      currentCanonicalUid: nextCandidate.canonicalUid || getEffectiveUserId(nextCandidate),
+    })
+      .then(async (canonicalUid) => {
+        const finalized: UserProfile = {
+          ...nextCandidate,
+          id: canonicalUid,
+          uid: canonicalUid,
+          canonicalUid,
+        };
+        const res = await saveFullCloudAccount(finalized, {
+          ...readCurrentAppSyncExtras(),
+          ifesCourses: validCourses,
+        });
+        if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+      })
+      .catch(() => {});
   };
 
   const handleAvaDisconnect = () => {
     setUser((prev) => {
-      const updated = {
+      const updated: UserProfile = {
         ...prev,
         ifesAccount: {
           connected: false,
-          username: "",
+          username: prev.ifesAccount?.username || "",
+          matricula: prev.ifesAccount?.matricula || "",
           fullname: prev.name,
           campusUrl: "",
           campusName: "",
@@ -1222,87 +1580,171 @@ export default function App() {
       try {
         localStorage.setItem("brain_studio_user_v3", JSON.stringify(updated));
       } catch {}
+      if (isRealUserIdentity(updated)) {
+        saveFullCloudAccount(updated, readCurrentAppSyncExtras())
+          .then((res) => {
+            if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+          })
+          .catch(() => {});
+      }
       return updated;
     });
   };
 
-  // Salvamento contínuo no localStorage e no Firestore para garantir retenção de tudo que o usuário faz
+  // Persistência local segura + auto-save debounced na nuvem (associa e-mail e matrícula)
   useEffect(() => {
-    if (!user) return;
+    if (!user || !isRealUserIdentity(user)) return;
+
     try {
       localStorage.setItem("brain_studio_user_v3", JSON.stringify(user));
-      if (user.ifesAccount?.connected || user.name !== "Estudante IFES" || user.email !== "estudante@ifes.edu.br") {
-        localStorage.setItem("brain_studio_is_logged_in", "true");
-      }
+      localStorage.setItem("brain_studio_is_logged_in", "true");
     } catch (err) {
       console.warn("Aviso ao persistir dados do usuário localmente:", err);
     }
 
-    const uid = user.id || user.uid || user.email;
-    if (uid && uid !== "estudante@ifes.edu.br") {
-      saveUserProfileToFirestore(uid, user).catch((err) => {
-        console.warn("Aviso ao salvar perfil no Firestore:", err);
-      });
-    }
-  }, [user]);
+    if (isCloudHydratingRef.current) return;
 
-  // Restauração transparente a partir da nuvem Firestore (se disponível)
+    const timer = setTimeout(() => {
+      if (isCloudHydratingRef.current) return;
+      saveFullCloudAccount(user, {
+        ...readCurrentAppSyncExtras(),
+        themeMode,
+        modoFoco,
+        ifesCourses,
+      })
+        .then((res) => {
+          if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+        })
+        .catch((err) => {
+          console.warn("Aviso ao salvar conta completa na nuvem:", err);
+        });
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [user, ifesCourses, themeMode, modoFoco]);
+
+  // Escuta mudanças de idioma, tema, acessibilidade e tarefas para sincronizar imediatamente na nuvem
   useEffect(() => {
-    const restoreFromCloud = async () => {
-      const uid = user.id || user.uid || user.email;
-      if (uid && uid !== "estudante@ifes.edu.br" && uid !== "local_user") {
-        try {
-          const remoteProfile = await getUserProfileFromFirestore(uid);
-          if (remoteProfile) {
-            setUser((prev) => {
-              // Se o pet local já possui nome e espécie escolhidos pelo aluno, preservamos ambos estritamente
-              const mergedPet = prev.pet?.name
-                ? {
-                    ...(remoteProfile.pet || {}),
-                    ...prev.pet,
-                    id: prev.pet.id || prev.pet.type || remoteProfile.pet?.id,
-                    type: prev.pet.type || remoteProfile.pet?.type || "coruja",
-                    name: prev.pet.name,
-                  }
-                : (remoteProfile.pet || prev.pet);
-              return {
-                ...prev,
-                ...remoteProfile,
-                avatar: remoteProfile.avatar ? remoteProfile.avatar : (prev.avatar || undefined),
-                ifesAccount: remoteProfile.ifesAccount || prev.ifesAccount,
-                pet: mergedPet,
-              };
-            });
-          }
-        } catch {}
+    const flushExtras = (partialExtras?: AppCloudSyncExtras) => {
+      if (isCloudHydratingRef.current || !isRealUserIdentity(userRef.current)) return;
+      saveFullCloudAccount(userRef.current, {
+        ...readCurrentAppSyncExtras(),
+        themeMode: themeModeRef.current,
+        modoFoco: modoFocoRef.current,
+        ifesCourses: ifesCoursesRef.current,
+        ...(partialExtras || {}),
+      })
+        .then((res) => {
+          if (res?.updatedAt) lastCloudSyncTsRef.current = res.updatedAt;
+        })
+        .catch(() => {});
+    };
+
+    const onThemeChanged = (ev: Event) => {
+      const nextTheme = (ev as CustomEvent)?.detail?.themeMode;
+      if (nextTheme === "claro" || nextTheme === "escuro") {
+        setThemeMode(nextTheme);
+        setCurrentTheme(loadSavedTheme());
+        flushExtras({ themeMode: nextTheme });
       }
     };
-    restoreFromCloud();
+
+    const onLanguageChanged = (ev: Event) => {
+      const lang = (ev as CustomEvent)?.detail?.language;
+      if (lang) flushExtras({ language: lang });
+    };
+
+    const onAccessibilityUpdated = (ev: Event) => {
+      const a11y = (ev as CustomEvent)?.detail?.accessibility;
+      flushExtras(a11y ? { accessibility: a11y } : undefined);
+    };
+
+    const onTasksUpdated = (ev: Event) => {
+      const tasks = (ev as CustomEvent)?.detail?.tasks;
+      flushExtras(Array.isArray(tasks) ? { tasks } : undefined);
+    };
+
+    window.addEventListener("brainstudio:theme-changed", onThemeChanged);
+    window.addEventListener("brainstudio:language-changed", onLanguageChanged);
+    window.addEventListener("brainstudio:accessibility-updated", onAccessibilityUpdated);
+    window.addEventListener("brainstudio:tasks-updated", onTasksUpdated);
+
+    return () => {
+      window.removeEventListener("brainstudio:theme-changed", onThemeChanged);
+      window.removeEventListener("brainstudio:language-changed", onLanguageChanged);
+      window.removeEventListener("brainstudio:accessibility-updated", onAccessibilityUpdated);
+      window.removeEventListener("brainstudio:tasks-updated", onTasksUpdated);
+    };
   }, []);
+
+  // Restauração transparente inicial a partir da nuvem Firestore (por authUid, e-mail ou matrícula)
+  useEffect(() => {
+    let cancelled = false;
+    const restoreFromCloud = async () => {
+      const current = userRef.current;
+      let savedAvaMatricula = "";
+      try {
+        const rawStatus = localStorage.getItem("brain_studio_ava_status_v2");
+        if (rawStatus) {
+          const parsed = JSON.parse(rawStatus);
+          savedAvaMatricula = parsed?.matricula || parsed?.username || "";
+        }
+      } catch {}
+
+      const authUid = auth.currentUser?.uid;
+      const emailHint = current.email || current.ifesAccount?.email || auth.currentUser?.email || "";
+      const matHint =
+        current.ifesAccount?.matricula || current.ifesAccount?.username || savedAvaMatricula;
+
+      if (!authUid && !emailHint.trim() && !matHint.trim()) {
+        return;
+      }
+
+      try {
+        const resolved = await resolveCloudAccount({
+          authUid,
+          email: emailHint,
+          matricula: matHint,
+        });
+        if (!cancelled && resolved?.foundInCloud) {
+          applyCloudHydration(resolved, current);
+        }
+      } catch {}
+    };
+    restoreFromCloud();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyCloudHydration]);
 
   // Monitora alterações de autenticação no Firebase Auth em tempo real
   useEffect(() => {
     const unsubscribe = monitorarEstadoAutenticacao(async (fbUser) => {
       if (fbUser) {
         try {
-          const remoteProfile = await getUserProfileFromFirestore(fbUser.uid);
-          if (remoteProfile) {
-            setUser((prev) => ({
-              ...prev,
-              ...remoteProfile,
-              id: fbUser.uid,
-              uid: fbUser.uid,
-              email: fbUser.email || prev.email,
-              name: remoteProfile.name || fbUser.displayName || prev.name,
-              avatar: remoteProfile.avatar !== undefined ? (remoteProfile.avatar || undefined) : (prev.avatar || fbUser.photoURL || undefined),
-            }));
+          const current = userRef.current;
+          const resolved = await resolveCloudAccount({
+            authUid: fbUser.uid,
+            email: fbUser.email,
+            matricula: current.ifesAccount?.matricula || current.ifesAccount?.username,
+          });
+          if (resolved?.foundInCloud) {
+            applyCloudHydration(resolved, {
+              ...current,
+              email: fbUser.email || current.email,
+              name: current.name !== "Estudante" ? current.name : fbUser.displayName || current.name,
+              avatar: current.avatar || fbUser.photoURL || undefined,
+              linkedAuthUids: Array.from(new Set([...(current.linkedAuthUids || []), fbUser.uid])),
+            });
           } else {
             setUser((prev) => ({
               ...prev,
-              id: fbUser.uid,
-              uid: fbUser.uid,
+              id: prev.canonicalUid || fbUser.uid,
+              uid: prev.canonicalUid || fbUser.uid,
+              canonicalUid: prev.canonicalUid || fbUser.uid,
+              linkedAuthUids: Array.from(new Set([...(prev.linkedAuthUids || []), fbUser.uid])),
               email: fbUser.email || prev.email,
-              name: fbUser.displayName || prev.name,
+              name: prev.name !== "Estudante" ? prev.name : fbUser.displayName || prev.name,
               avatar: prev.avatar || fbUser.photoURL || undefined,
             }));
           }
@@ -1314,15 +1756,42 @@ export default function App() {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [applyCloudHydration]);
+
+  // Escuta alterações em tempo real da conta na nuvem (sincronização instantânea entre dispositivos)
+  useEffect(() => {
+    const canonicalUid = getEffectiveUserId(user);
+    if (!canonicalUid || canonicalUid === "local_user" || isAuthOpen) {
+      return;
+    }
+
+    const unsubscribe = subscribeCloudAccount(canonicalUid, (remote) => {
+      if (isCloudHydratingRef.current) return;
+      if (!remote.updatedAt || remote.updatedAt <= lastCloudSyncTsRef.current) return;
+
+      lastCloudSyncTsRef.current = remote.updatedAt;
+      applyCloudHydration(
+        {
+          canonicalUid,
+          profile: remote.profile,
+          appSync: remote.appSync,
+          updatedAt: remote.updatedAt,
+        },
+        userRef.current
+      );
+    });
+
+    return () => unsubscribe();
+  }, [user.canonicalUid, user.id, user.uid, isAuthOpen, applyCloudHydration]);
 
   // Reconexão automática transparente com o AVA IFES para manter sessão estável e permanente
   useEffect(() => {
     let isCancelled = false;
     const autoReconnect = async () => {
       try {
-        const userId = user.id || user.uid || user.email || "local-student";
-        const res = await avaConnectionManager.autoReconnectIfSaved(userId);
+        const effectiveUid = getEffectiveUserId(user);
+        if (!effectiveUid || effectiveUid === "local_user") return;
+        const res = await avaConnectionManager.autoReconnectIfSaved(effectiveUid);
         if (!isCancelled && res.reconnected && res.account) {
           handleAvaConnectionSuccess(res.account, res.courses || []);
         }
@@ -1334,15 +1803,15 @@ export default function App() {
     return () => {
       isCancelled = true;
     };
-  }, [user.id, user.uid, user.email]);
+  }, [user.canonicalUid, user.id, user.uid, user.email]);
 
   // Sincronização automática contínua em segundo plano com o AVA IFES
   useEffect(() => {
-    const userId = user.id || user.uid || user.email || "local-student";
+    const effectiveUid = getEffectiveUserId(user);
 
-    if (user.ifesAccount?.connected) {
+    if (user.ifesAccount?.connected && effectiveUid !== "local_user") {
       avaConnectionManager.startAutoSync(
-        userId,
+        effectiveUid,
         ({ courses, account }) => {
           if (courses && courses.length > 0) {
             handleUpdateCourses(courses);
@@ -1385,7 +1854,7 @@ export default function App() {
       avaConnectionManager.stopAutoSync();
       window.removeEventListener("ava:auto-synced", handleAvaAutoSynced);
     };
-  }, [user.ifesAccount?.connected, user.id, user.uid, user.email, handleUpdateCourses]);
+  }, [user.ifesAccount?.connected, user.canonicalUid, user.id, user.uid, user.email, handleUpdateCourses]);
 
   const handleLogout = async () => {
     // 0. Desconecta do Firebase Auth
@@ -1884,7 +2353,7 @@ export default function App() {
       {/* WhatsApp-Style 1-on-1 Private Chat Modal */}
       {activeChatTargetUser && (
         <WhatsAppChatModal
-          currentUserId={user.email || user.name || "user-id"}
+          currentUserId={getEffectiveUserId(user)}
           currentUserName={user.name || "Estudante"}
           targetUser={activeChatTargetUser}
           onClose={() => setActiveChatTargetUser(null)}

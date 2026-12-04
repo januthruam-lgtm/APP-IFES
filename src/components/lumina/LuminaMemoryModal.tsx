@@ -158,9 +158,9 @@ export const LuminaMemoryModal: React.FC<LuminaMemoryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-      <div className="w-full max-w-2xl bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 shadow-2xl space-y-5 max-h-[88vh] flex flex-col overflow-hidden text-[var(--app-text)]">
+      <div className="w-full max-w-2xl bg-[var(--app-card)] border border-[var(--app-border)] rounded-3xl p-6 shadow-2xl gap-4 max-h-[90dvh] flex flex-col overflow-hidden text-[var(--app-text)]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--app-border)] pb-4">
+        <div className="flex items-center justify-between border-b border-[var(--app-border)] pb-4 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[var(--app-primary)]/15 text-[var(--app-primary)] flex items-center justify-center">
               <Brain className="w-5 h-5" />
@@ -183,6 +183,8 @@ export const LuminaMemoryModal: React.FC<LuminaMemoryModalProps> = ({
           </button>
         </div>
 
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain space-y-4 pr-1">
         {/* Consent Switch: Lumina Lembra de Mim */}
         <div className="bg-gradient-to-r from-[var(--app-primary)]/10 to-transparent p-4 rounded-2xl border border-[var(--app-primary)]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
@@ -222,7 +224,7 @@ export const LuminaMemoryModal: React.FC<LuminaMemoryModalProps> = ({
         </div>
 
         {/* Memory List */}
-        <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black uppercase tracking-wider text-[var(--app-text-muted)]">
               {t("memoria.itens_salvos", "Fatos Acadêmicos Lembrados")} ({memories.length}/50)
@@ -342,9 +344,10 @@ export const LuminaMemoryModal: React.FC<LuminaMemoryModalProps> = ({
             ))
           )}
         </div>
+        </div>
 
         {/* Footer Actions: Esquecer Tudo & Exportar Meus Dados */}
-        <div className="pt-3 border-t border-[var(--app-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="pt-3 border-t border-[var(--app-border)] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <button
             onClick={handleForgetEverything}
             disabled={memories.length === 0}

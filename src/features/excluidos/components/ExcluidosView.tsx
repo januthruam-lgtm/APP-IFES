@@ -26,6 +26,7 @@ import {
 import { Card } from "../../../components/ui/Card";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 
 interface ExcluidosViewProps {
   userId: string;
@@ -157,7 +158,10 @@ export const ExcluidosView: React.FC<ExcluidosViewProps> = ({ userId, onItemRest
       </div>
 
       {/* Chips de Categoria */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <HorizontalScrollMenu
+        innerClassName="flex items-center gap-2 pb-2"
+        ariaLabel="Categorias de itens excluídos"
+      >
         {CATEGORIAS_CONFIG.map((cat) => {
           const Icon = cat.icon;
           const count = contagemPorCategoria[cat.id] || 0;
@@ -167,7 +171,7 @@ export const ExcluidosView: React.FC<ExcluidosViewProps> = ({ userId, onItemRest
             <button
               key={cat.id}
               onClick={() => setCategoriaAtiva(cat.id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition cursor-pointer border ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition cursor-pointer shrink-0 border ${
                 isActive
                   ? "bg-[var(--app-primary)] text-white border-[var(--app-primary)] shadow-xs"
                   : "bg-[var(--app-card)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] border-[var(--app-border)] hover:bg-[var(--app-card-secondary)]"
@@ -185,7 +189,7 @@ export const ExcluidosView: React.FC<ExcluidosViewProps> = ({ userId, onItemRest
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollMenu>
 
       {/* Barra de Pesquisa */}
       <div className="relative">

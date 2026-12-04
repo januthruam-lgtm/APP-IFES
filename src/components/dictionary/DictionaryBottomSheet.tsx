@@ -102,9 +102,9 @@ export const DictionaryBottomSheet: React.FC<DictionaryBottomSheetProps> = ({
         aria-label={t("dicionario.titulo_modal", "Verbete do Dicionário")}
       >
         {/* Header Handle */}
-        <div className="w-12 h-1.5 bg-[var(--app-border)] rounded-full mx-auto mt-3 sm:hidden" />
+        <div className="w-12 h-1.5 bg-[var(--app-border)] rounded-full mx-auto mt-3 sm:hidden shrink-0" />
 
-        <div className="p-4 sm:p-5 border-b border-[var(--app-border)] flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-[var(--app-border)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-[var(--app-primary)]/15 text-[var(--app-primary)] flex items-center justify-center">
               <BookOpen className="w-5 h-5" />
@@ -126,7 +126,7 @@ export const DictionaryBottomSheet: React.FC<DictionaryBottomSheetProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1 min-h-0 custom-scrollbar overscroll-contain">
           {loading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3 text-[var(--app-text-muted)]">
               <Loader2 className="w-8 h-8 animate-spin text-[var(--app-primary)]" />
@@ -307,7 +307,7 @@ export const DictionaryBottomSheet: React.FC<DictionaryBottomSheetProps> = ({
 
         {/* Footer Actions */}
         {verbete && (
-          <div className="p-4 border-t border-[var(--app-border)] bg-[var(--app-card)] flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 border-t border-[var(--app-border)] bg-[var(--app-card)] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <button
                 onClick={handleSaveVocab}

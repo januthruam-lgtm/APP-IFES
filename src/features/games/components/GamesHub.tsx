@@ -29,6 +29,7 @@ import {
   RefreshCw,
   AlertTriangle,
 } from "lucide-react";
+import { HorizontalScrollMenu } from "../../../components/ui/HorizontalScrollMenu";
 import { getStudentWeaknessesLocal, getEnrolledAcademicCourses } from "../services/avaGameContentService";
 import {
   syncAndInterpretAllCourses,
@@ -701,8 +702,12 @@ export const GamesHub: React.FC<GamesHubProps> = ({
       )}
 
       {/* Subnavegação da Central Games */}
-      <div className="relative sm:sticky sm:top-[56px] z-20 bg-[var(--app-bg)]/95 backdrop-blur-md border-b border-[var(--app-border)] px-4 sm:px-8 py-2.5">
-        <div className="max-w-6xl mx-auto flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+      <div className="relative sm:sticky sm:top-0 z-20 bg-[var(--app-bg)]/95 backdrop-blur-md border-b border-[var(--app-border)] px-4 sm:px-8 py-2.5">
+        <HorizontalScrollMenu
+          className="max-w-6xl mx-auto"
+          innerClassName="flex items-center gap-1.5"
+          ariaLabel="Subnavegação da Central de Games"
+        >
           {[
             { id: "arena" as GamesHubTab, label: "Arena de Jogos", icon: Gamepad2 },
             { id: "equipes" as GamesHubTab, label: "Equipes & Batalhas", icon: Users },
@@ -745,7 +750,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
               <span>Cuidar do Mascote</span>
             </button>
           )}
-        </div>
+        </HorizontalScrollMenu>
       </div>
 
       {/* CONTEÚDO PRINCIPAL DAS ABAS */}
@@ -848,7 +853,10 @@ export const GamesHub: React.FC<GamesHubProps> = ({
             </div>
 
             {/* Categorias Visuais dos Minigames (PARTE 2.2) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <HorizontalScrollMenu
+              innerClassName="flex items-center gap-1.5 pb-1"
+              ariaLabel="Estilos de minigames"
+            >
               {[
                 { id: "all", label: "Todos os Estilos" },
                 { id: "raciocinio", label: "Raciocínio & Lógica" },
@@ -873,7 +881,7 @@ export const GamesHub: React.FC<GamesHubProps> = ({
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollMenu>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {allGamesList.filter((game) => {

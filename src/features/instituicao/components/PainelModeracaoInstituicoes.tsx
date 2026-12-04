@@ -60,8 +60,8 @@ export const PainelModeracaoInstituicoes: React.FC<PainelModeracaoProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl text-slate-100 max-h-[85vh] flex flex-col">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
+      <div className="relative w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl text-slate-100 max-h-[85vh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
               <ShieldCheck className="w-5 h-5" />
@@ -81,7 +81,7 @@ export const PainelModeracaoInstituicoes: React.FC<PainelModeracaoProps> = ({
           </button>
         </div>
 
-        <div className="mb-4">
+        <div className="mb-4 shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
             <input
@@ -94,7 +94,7 @@ export const PainelModeracaoInstituicoes: React.FC<PainelModeracaoProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar overscroll-contain space-y-2.5 pr-1">
           {filtrados.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-xs">
               <Building2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
